@@ -6,6 +6,8 @@
 from __future__ import annotations
 
 import base64
+import hashlib
+import hmac
 import html
 import json
 import mimetypes
@@ -159,6 +161,9 @@ tr:last-child td{border-bottom:none}
 .tag{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600}
 .tag.ok{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
 .tag.err{background:color-mix(in srgb,var(--err) 16%,transparent);color:var(--err)}
+.err{padding:10px 14px;border-radius:10px;margin:0 0 14px;font-size:14.5px;
+  border:1px solid color-mix(in srgb,var(--err) 45%,transparent);
+  background:color-mix(in srgb,var(--err) 10%,transparent);color:var(--err)}
 
 /* forms */
 .row{display:grid;grid-template-columns:1fr 1fr;gap:16px}
@@ -360,8 +365,15 @@ def create_app(cfg, conn: sqlite3.Connection | None = None) -> Flask:
             state["conn"] = db.connect(cfg.paths.db)
         return state["conn"]
 
+    def _session_token() -> str:
+        return hmac.new(cfg.server.password.encode(), cfg.server.user.encode(),
+                        hashlib.sha256).hexdigest()
+
     def auth_ok() -> bool:
         if not cfg.server.user:
+            return True
+        tok = request.cookies.get("bs_session", "")
+        if tok and hmac.compare_digest(tok, _session_token()):
             return True
         hdr = request.headers.get("Authorization", "")
         if not hdr.startswith("Basic "):
@@ -370,18 +382,60 @@ def create_app(cfg, conn: sqlite3.Connection | None = None) -> Flask:
             u, _, p = base64.b64decode(hdr[6:]).decode("utf-8", "replace").partition(":")
         except Exception:
             return False
-        return u == cfg.server.user and p == cfg.server.password
+        return hmac.compare_digest(u, cfg.server.user) and hmac.compare_digest(p, cfg.server.password)
+
+    PUBLIC = ("/health", "/login", "/manifest.webmanifest", "/sw.js", "/offline")
 
     @app.before_request
     def guard():
-        if request.path == "/health":
+        if request.path in PUBLIC or request.path.startswith("/static/"):
             return None
-        if request.path in ("/manifest.webmanifest", "/sw.js", "/offline") or request.path.startswith("/static/"):
+        if auth_ok():
             return None
-        if not auth_ok():
+        machine = (request.path.startswith(("/api/", "/opds", "/download/", "/cover/"))
+                   or request.path in ("/api", "/opds"))
+        if machine:
             return Response("Требуется авторизация", 401,
                             {"WWW-Authenticate": 'Basic realm="booksvc"'})
-        return None
+        nxt = request.full_path if request.method == "GET" else "/"
+        return redirect("/login?next=" + quote(nxt.rstrip("?"), safe=""))
+
+    @app.route("/login", methods=["GET", "POST"])
+    def login():
+        nxt = request.args.get("next") or "/"
+        if not nxt.startswith("/") or nxt.startswith("//"):
+            nxt = "/"
+        if not cfg.server.user:
+            return redirect(nxt)
+        err = ""
+        if request.method == "POST":
+            u = request.form.get("user", "")
+            p = request.form.get("password", "")
+            nxt = request.form.get("next") or "/"
+            if not nxt.startswith("/") or nxt.startswith("//"):
+                nxt = "/"
+            if hmac.compare_digest(u, cfg.server.user) and hmac.compare_digest(p, cfg.server.password):
+                resp = redirect(nxt)
+                resp.set_cookie("bs_session", _session_token(), max_age=34560000,
+                                httponly=True, samesite="Lax",
+                                secure=request.headers.get("X-Forwarded-Proto", request.scheme) == "https")
+                return resp
+            err = "Неверный логин или пароль."
+        body = f"""
+<section style="max-width:380px;margin:8vh auto 0">
+  <h2 style="margin:0 0 4px">Вход в библиотеку</h2>
+  <p class="dim" style="margin:0 0 18px">Логин и пароль задаются в настройках сервера.</p>
+  {f'<div class="err">{_esc(err)}</div>' if err else ''}
+  <form method="post" action="/login">
+    <input type="hidden" name="next" value="{_esc(nxt)}">
+    <label class="field"><span>Логин</span>
+      <input type="text" name="user" autocomplete="username" autocapitalize="none" required></label>
+    <label class="field"><span>Пароль</span>
+      <input type="password" name="password" autocomplete="current-password" required></label>
+    <div class="actions"><button class="btn" type="submit">Войти</button></div>
+  </form>
+</section>"""
+        return layout("Вход", body, "", cfg)
 
     def book_row(bid: int) -> dict:
         row = dbc().execute("SELECT * FROM books WHERE id=?", (bid,)).fetchone()

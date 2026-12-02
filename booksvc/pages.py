@@ -295,7 +295,7 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
         srv = cfg.server
         body = f"""
 <div class="panel">
-  <h2 style="margin-top:0">Сеть</h2>
+  <h2 style="margin-top:0">Адрес и доступ</h2>
   {_col("hosts", "Адреса прослушивания", ", ".join(srv.hosts), hint="0.0.0.0 — вся сеть, 127.0.0.1 — только этот компьютер. Несколько адресов через запятую.")}
   {_row(_col("port", "Порт", srv.port, typ="number"),
         _col("user", "Логин", srv.user, hint="Пусто — без пароля."))}
