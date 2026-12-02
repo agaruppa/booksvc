@@ -14,6 +14,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from flask import Flask, Response, abort, redirect, request, send_file, url_for
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 from . import convert, db, mail, search
 from .config import save_smtp
@@ -240,6 +241,8 @@ def _flash(msg: str, kind: str = "ok") -> str:
 
 def create_app(cfg, conn: sqlite3.Connection | None = None) -> Flask:
     app = Flask(__name__)
+    # за обратным прокси (Caddy) — учитывать X-Forwarded-Proto/Host, иначе OPDS отдаёт http-ссылки
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
     state = {"conn": conn}
 
     def dbc() -> sqlite3.Connection:
