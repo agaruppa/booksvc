@@ -40,42 +40,20 @@ PYV=$(python3 -c 'import sys;print("%d.%d"%sys.version_info[:2])')
 python3 -c 'import sys;sys.exit(0 if sys.version_info>=(3,11) else 1)' \
     || die "Python $PYV старше 3.11"
 
-OS=$(uname -s)
-say "платформа: $OS $PYV, каталог: $DIR"
-
-mkdir -p "$DIR"
-if [ -d "$DIR/app/.git" ]; then
-    say "обновляю код"
-    git -C "$DIR/app" fetch --depth 1 origin "$BRANCH"
-    git -C "$DIR/app" reset --hard "origin/$BRANCH"
-else
-    say "клонирую $REPO"
-    git clone --depth 1 --branch "$BRANCH" "$REPO" "$DIR/app"
-fi
-
-[ -d "$DIR/venv" ] || python3 -m venv "$DIR/venv"
-VENV_PY="$DIR/venv/bin/python"
-[ -x "$VENV_PY" ] || die "venv не создался: $DIR/venv"
-
-say "ставлю зависимости"
-"$VENV_PY" -m pip install --quiet --upgrade pip
-"$VENV_PY" -m pip install --quiet -e "$DIR/app"
-
 CONFIG="$HOME/.booksvc/config.toml"
 
-# порт: явный --port/BOOKSVC_PORT важнее, иначе берём из существующего конфига
+# Порядок важен: порт проверяем до клонирования и установки зависимостей,
+# чтобы при занятом порте не тратить время и не портить существующий конфиг.
 if [ "$PORT_SET" -eq 0 ] && [ -f "$CONFIG" ]; then
-    PORT=$("$VENV_PY" - "$CONFIG" <<'PYCFG'
-import sys, tomllib
-with open(sys.argv[1], "rb") as f:
-    print(int(tomllib.load(f).get("server", {}).get("port", 8095)))
-PYCFG
-)
-    say "порт из существующего конфига: $PORT"
+    P=$(grep -m1 '^port[[:space:]]*=' "$CONFIG" 2>/dev/null | tr -dc '0-9' || true)
+    if [ -n "$P" ]; then
+        PORT="$P"
+        say "порт из существующего конфига: $PORT"
+    fi
 fi
 
 say "проверяю порт $PORT"
-if "$VENV_PY" - "$PORT" <<'PYFREE'
+if python3 - "$PORT" <<'PYFREE'
 import socket, sys
 p = int(sys.argv[1])
 s = socket.socket()
@@ -99,6 +77,29 @@ else
             die "порт $PORT занят другим процессом (не booksvc); выберите другой: --port 8096" ;;
     esac
 fi
+
+OS=$(uname -s)
+say "платформа: $OS $PYV, каталог: $DIR"
+
+mkdir -p "$DIR"
+if [ -d "$DIR/app/.git" ]; then
+    say "обновляю код"
+    git -C "$DIR/app" fetch --depth 1 origin "$BRANCH"
+    git -C "$DIR/app" reset --hard "origin/$BRANCH"
+else
+    say "клонирую $REPO"
+    git clone --depth 1 --branch "$BRANCH" "$REPO" "$DIR/app"
+fi
+
+[ -d "$DIR/venv" ] || python3 -m venv "$DIR/venv"
+VENV_PY="$DIR/venv/bin/python"
+[ -x "$VENV_PY" ] || die "venv не создался: $DIR/venv"
+
+say "ставлю зависимости"
+"$VENV_PY" -m pip install --quiet --upgrade pip
+"$VENV_PY" -m pip install --quiet -e "$DIR/app"
+
+CONFIG="$HOME/.booksvc/config.toml"
 
 if [ ! -f "$CONFIG" ]; then
     say "создаю конфиг $CONFIG"
