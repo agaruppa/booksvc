@@ -82,6 +82,17 @@ def _book_dirs(root: Path, formats: set[str]) -> list[Path]:
     return dirs
 
 
+def _sha(path):
+    h = hashlib.sha256()
+    try:
+        with open(path, "rb") as fh:
+            for block in iter(lambda: fh.read(1 << 20), b""):
+                h.update(block)
+    except OSError:
+        return None
+    return h.hexdigest()
+
+
 def _file_sig(path: Path) -> tuple[float, int]:
     st = path.stat()
     return (st.st_mtime, st.st_size)
@@ -261,8 +272,9 @@ def _index_dir(
     for f in files:
         sig = _file_sig(f)
         conn.execute(
-            "INSERT OR REPLACE INTO files(book_id, path, fmt, size, mtime) VALUES(?,?,?,?,?)",
-            (book_id, str(f), f.suffix.lower().lstrip("."), sig[1], sig[0]),
+            "INSERT OR REPLACE INTO files(book_id, path, fmt, size, mtime, hash)"
+            " VALUES(?,?,?,?,?,?)",
+            (book_id, str(f), f.suffix.lower().lstrip("."), sig[1], sig[0], _sha(f)),
         )
 
     # текстовые чанки

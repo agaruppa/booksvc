@@ -16,13 +16,14 @@ import sqlite3
 from pathlib import Path
 
 from . import i18n
-from .i18n import tr
+from .i18n import tr as _t
+tr = _t
 from urllib.parse import quote
 
 from flask import Flask, Response, abort, redirect, request, send_file, url_for
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from . import convert, db, mail, search
+from . import convert, db, mail, search, users as _users
 from .config import save_smtp
 
 PAGE = 40
@@ -183,6 +184,18 @@ label.field > input,label.field > select,label.field > textarea{width:100%}
 form + .panel,.panel + form{margin-top:22px}
 form + h2,.card + h2{margin-top:26px}
 .picks{margin-top:8px;border-top:1px solid var(--border);padding-top:6px}
+.fpick{position:fixed;inset:0;background:rgba(10,12,20,.55);display:flex;align-items:center;justify-content:center;padding:16px;z-index:50}
+.fpick[hidden]{display:none}
+.fpick-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);width:min(560px,100%);max-height:80vh;display:flex;flex-direction:column;box-shadow:var(--shadow)}
+.fpick-head,.fpick-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 16px}
+.fpick-head{border-bottom:1px solid var(--border)}
+.fpick-foot{border-top:1px solid var(--border)}
+.fpick-x{background:none;border:0;font-size:22px;line-height:1;color:var(--muted);cursor:pointer}
+.fpick-path{padding:8px 16px;font:12px/1.4 var(--mono,ui-monospace);color:var(--muted);word-break:break-all}
+.fpick-list{overflow:auto;padding:4px 8px 8px}
+.fpick-row{display:block;width:100%;text-align:left;background:none;border:0;border-radius:8px;padding:9px 10px;color:var(--fg);cursor:pointer;font:inherit}
+.fpick-row:hover{background:var(--hover,rgba(127,127,127,.12))}
+.fpick-empty{padding:14px 10px;color:var(--muted)}
 .pickrow{display:flex;justify-content:space-between;gap:12px;align-items:baseline;text-decoration:none;color:var(--fg);
   padding:10px 10px;border-radius:10px;transition:background .15s}
 .pickrow:hover{background:var(--surface2)}
@@ -281,6 +294,12 @@ def _ui(cfg):
 
 def layout(title: str, body: str, active: str = "", cfg=None) -> str:
     nav = [("/", tr("Библиотека")), ("/search", tr("Поиск")), ("/mail", tr("Почта")), ("/settings", tr("Настройки"))]
+    try:
+        _role = getattr(request, "bs_role", "admin")
+    except Exception:
+        _role = "admin"
+    if _role != "admin":
+        nav = [x for x in nav if x[0] != "/settings"]
     links = "".join(
         f'<a class="{"on" if active == href else ""}" href="{href}">{name}</a>'
         for href, name in nav
@@ -320,7 +339,60 @@ def layout(title: str, body: str, active: str = "", cfg=None) -> str:
   <nav>{links}</nav>
 </header>
 <main>{body}</main>
+<div id="fpick" class="fpick" hidden>
+  <div class="fpick-card" role="dialog" aria-modal="true" aria-label="Выбор папки">
+    <div class="fpick-head"><b>Выбор папки</b><button type="button" class="fpick-x" data-fp-close>&times;</button></div>
+    <div class="fpick-path" id="fp-path">/</div>
+    <div class="fpick-list" id="fp-list"></div>
+    <div class="fpick-foot">
+      <button type="button" class="btn ghost" data-fp-up>Вверх</button>
+      <button type="button" class="btn" data-fp-take>Выбрать эту папку</button>
+    </div>
+  </div>
+</div>
 <script>
+(function () {{
+  var box = document.getElementById('fpick');
+  if (!box) return;
+  var target = null, cur = '';
+  function q(sel) {{ return box.querySelector(sel); }}
+  function load(path) {{
+    q('#fp-list').innerHTML = '<div class="fpick-empty">Загрузка…</div>';
+    fetch('/api/browse?path=' + encodeURIComponent(path || ''), {{credentials: 'same-origin'}})
+      .then(function (r) {{ return r.json(); }})
+      .then(function (d) {{
+        cur = d.path || '';
+        q('#fp-path').textContent = cur;
+        q('[data-fp-up]').disabled = !d.parent;
+        var html = '';
+        if (d.error) html += '<div class="fpick-empty">' + d.error + '</div>';
+        (d.dirs || []).forEach(function (p) {{
+          var name = p.split('/').filter(Boolean).pop() || p;
+          html += '<button type="button" class="fpick-row" data-p="' + p.replace(/"/g, '&quot;') + '">' + name + '</button>';
+        }});
+        if (!(d.dirs || []).length && !d.error) html += '<div class="fpick-empty">Подпапок нет</div>';
+        q('#fp-list').innerHTML = html;
+      }}).catch(function () {{ q('#fp-list').innerHTML = '<div class="fpick-empty">Не удалось прочитать каталог</div>'; }});
+  }}
+  box.addEventListener('click', function (e) {{
+    if (e.target === box || e.target.hasAttribute('data-fp-close')) {{ box.hidden = true; return; }}
+    var row = e.target.closest('[data-p]');
+    if (row) {{ load(row.getAttribute('data-p')); return; }}
+    if (e.target.closest('[data-fp-up]')) {{ fetch('/api/browse?path=' + encodeURIComponent(cur), {{credentials:'same-origin'}}).then(function(r){{return r.json();}}).then(function(d){{ load(d.parent || ''); }}); return; }}
+    if (e.target.closest('[data-fp-take]')) {{
+      if (target && cur) {{ target.value = cur; target.dispatchEvent(new Event('change', {{bubbles: true}})); }}
+      box.hidden = true;
+    }}
+  }});
+  document.addEventListener('click', function (e) {{
+    var b = e.target.closest('[data-browse]');
+    if (!b) return;
+    e.preventDefault();
+    target = b.parentElement.querySelector('input');
+    box.hidden = false;
+    load((target && target.value) || '');
+  }});
+}})();
 if ('serviceWorker' in navigator) {{
   window.addEventListener('load', function () {{
     navigator.serviceWorker.register('/sw.js', {{scope: '/'}}).catch(function () {{}});
@@ -370,9 +442,14 @@ def create_app(cfg, conn: sqlite3.Connection | None = None) -> Flask:
             state["conn"] = db.connect(cfg.paths.db)
         return state["conn"]
 
-    def _session_token() -> str:
-        return hmac.new(cfg.server.password.encode(), cfg.server.user.encode(),
-                        hashlib.sha256).hexdigest()
+    try:
+        _users.ensure_default_admin(dbc(), cfg.server.user, cfg.server.password)
+    except Exception as _exc:  # не валим сервис из-за миграции пользователей
+        log.warning("users: %s", _exc)
+
+    def _session_token(user: str) -> str:
+        row = _users.get_user(dbc(), user)
+        return _users.token_for(row) if row else ""
 
     def _same(a: str, b: str) -> bool:
         """Сравнение без падения на не-ASCII: compare_digest требует ASCII."""
@@ -381,37 +458,56 @@ def create_app(cfg, conn: sqlite3.Connection | None = None) -> Flask:
         except Exception:
             return False
 
-    def _same_user(a: str, b: str) -> bool:
-        """Логин: без учёта регистра и крайних пробелов (мобильная клавиатура
-        ставит заглавную букву и пробел после автозамены)."""
-        return _same((a or "").strip().casefold(), (b or "").strip().casefold())
+    def _cookie_user() -> dict | None:
+        raw = request.cookies.get("bs_session", "")
+        if "|" not in raw:
+            return None
+        name, _, tok = raw.rpartition("|")
+        return _users.check_token(dbc(), name, tok)
 
-    def _same_pass(a: str, b: str) -> bool:
-        """Пароль: регистр важен, лишние пробелы по краям — нет."""
-        return _same((a or "").strip(), (b or "").strip())
+    def auth_user() -> dict | None:
+        """Кто пришёл: {'name','role'} либо None. Без настроенных пользователей
+        авторизация выключена и работаем как admin."""
+        if not _users.has_users(dbc()):
+            return {"name": "admin", "role": "admin"}
+        u = _cookie_user()
+        if u:
+            return {"name": u["name"], "role": u["role"]}
+        hdr = request.headers.get("Authorization", "")
+        if hdr.startswith("Basic "):
+            try:
+                name, _, pw = base64.b64decode(hdr[6:]).decode("utf-8", "replace").partition(":")
+            except Exception:
+                return None
+            u = _users.authenticate(dbc(), name.strip(), pw)
+            if u:
+                return {"name": u["name"], "role": u["role"]}
+        return None
 
     def auth_ok() -> bool:
-        if not cfg.server.user:
-            return True
-        tok = request.cookies.get("bs_session", "")
-        if tok and hmac.compare_digest(tok, _session_token()):
-            return True
-        hdr = request.headers.get("Authorization", "")
-        if not hdr.startswith("Basic "):
-            return False
-        try:
-            u, _, p = base64.b64decode(hdr[6:]).decode("utf-8", "replace").partition(":")
-        except Exception:
-            return False
-        return _same_user(u, cfg.server.user) and _same_pass(p, cfg.server.password)
+        return auth_user() is not None
+
+    def is_admin() -> bool:
+        u = auth_user()
+        return bool(u and u.get("role") == "admin")
 
     PUBLIC = ("/health", "/login", "/manifest.webmanifest", "/sw.js", "/offline")
+
+    ADMIN_ONLY = ("/settings", "/intake", "/api/browse", "/api/intake")
 
     @app.before_request
     def guard():
         if request.path in PUBLIC or request.path.startswith("/static/"):
             return None
-        if auth_ok():
+        me = auth_user()
+        if me:
+            request.bs_role = me.get("role", "user")
+            request.bs_user = me.get("name", "")
+            if (is_admin_only(request.path) and me.get("role") != "admin"):
+                machine = request.path.startswith("/api/")
+                if machine:
+                    return Response("Недостаточно прав", 403, {"Content-Type": "text/plain; charset=utf-8"})
+                return layout(_t("Недостаточно прав"), f'<section class="panel"><h2 style="margin-top:0">{_t("Недостаточно прав")}</h2><p class="dim">{_t("Раздел доступен только администратору.")}</p><p><a class="btn" href="/">← {_t("В библиотеку")}</a></p></section>', "", cfg), 403
             return None
         machine = (request.path.startswith(("/api/", "/opds", "/download/", "/cover/"))
                    or request.path in ("/api", "/opds"))
@@ -421,12 +517,15 @@ def create_app(cfg, conn: sqlite3.Connection | None = None) -> Flask:
         nxt = request.full_path if request.method == "GET" else "/"
         return redirect("/login?next=" + quote(nxt.rstrip("?"), safe=""))
 
+    def is_admin_only(path: str) -> bool:
+        return any(path == a or path.startswith(a + "/") for a in ADMIN_ONLY)
+
     @app.route("/login", methods=["GET", "POST"])
     def login():
         nxt = request.args.get("next") or "/"
         if not nxt.startswith("/") or nxt.startswith("//"):
             nxt = "/"
-        if not cfg.server.user:
+        if not _users.has_users(dbc()):
             return redirect(nxt)
         err = ""
         if request.method == "POST":
@@ -435,9 +534,10 @@ def create_app(cfg, conn: sqlite3.Connection | None = None) -> Flask:
             nxt = request.form.get("next") or "/"
             if not nxt.startswith("/") or nxt.startswith("//"):
                 nxt = "/"
-            if _same_user(u, cfg.server.user) and _same_pass(p, cfg.server.password):
+            row = _users.authenticate(dbc(), u.strip(), p.strip())
+            if row:
                 resp = redirect(nxt)
-                resp.set_cookie("bs_session", _session_token(), max_age=34560000,
+                resp.set_cookie("bs_session", f"{row['name']}|{_users.token_for(row)}", max_age=34560000,
                                 httponly=True, samesite="Lax",
                                 secure=request.headers.get("X-Forwarded-Proto", request.scheme) == "https")
                 return resp

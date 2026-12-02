@@ -176,10 +176,19 @@ def deliver(src: Path, cfg, idb: sqlite3.Connection, jconn: sqlite3.Connection) 
         return {"status": "not-a-book", "file": str(src), "note": kind}
 
     digest = sha256_file(src)
-    row = idb.execute("SELECT book_id, path FROM files WHERE sha256 = ? LIMIT 1", (digest,)).fetchone()
+    row = idb.execute("SELECT book_id, path FROM files WHERE hash = ? LIMIT 1", (digest,)).fetchone()
     if row:
         journal(jconn, "duplicate", str(src), None, digest, size, f"уже в индексе: {row[1]}")
         return {"status": "duplicate", "file": str(src), "note": row[1]}
+    seen = jconn.execute(
+        "SELECT dest, status FROM intake_journal WHERE sha256 = ? AND status IN ('moved','copied')"
+        " ORDER BY id DESC LIMIT 1",
+        (digest,),
+    ).fetchone()
+    if seen:
+        journal(jconn, "duplicate", str(src), None, digest, size,
+                f"уже принимался: {seen[0]}")
+        return {"status": "duplicate", "file": str(src), "note": seen[0]}
 
     ex = extract.extract(src) if src.suffix.lower() in (".fb2", ".epub", ".pdf", ".txt") else extract.Extracted(
         extract.from_filename(src), "", "none"
@@ -210,6 +219,17 @@ def deliver(src: Path, cfg, idb: sqlite3.Connection, jconn: sqlite3.Connection) 
         _write_sidecars(target.parent, meta, cfg)
     except OSError as exc:
         journal(jconn, "error", str(src), str(target), digest, size, f"sidecar: {exc}")
+
+    if not getattr(cfg.intake, "delete_source", True):
+        journal(jconn, "copied", str(src), str(target), digest, size, "источник оставлен по настройке")
+        return {
+            "status": "copied",
+            "file": str(src),
+            "dest": str(target),
+            "sha256": digest,
+            "removed_source": False,
+            "note": "источник оставлен",
+        }
 
     journal(jconn, "moved", str(src), str(target), digest, size, "")
     quaranantine = None
@@ -248,8 +268,18 @@ def scan(cfg, idb: sqlite3.Connection, jconn: sqlite3.Connection) -> dict:
     summary = {}
     for r in results:
         summary[r["status"]] = summary.get(r["status"], 0) + 1
+    fresh = sum(summary.get(k, 0) for k in ("moved", "copied"))
+    indexed = None
+    if fresh and cfg.paths.library_extra and cfg.paths.library_extra.exists():
+        from . import indexer
+        try:
+            prog = indexer.index_root(idb, cfg.paths.library_extra, "extra", cfg,
+                                      resume=True, log=lambda *a: None)
+            indexed = {"new": prog.new, "updated": prog.updated, "failed": prog.failed}
+        except Exception as exc:  # индексация не должна рушить приём
+            indexed = {"error": f"{type(exc).__name__}: {exc}"}
     return {"root": [str(x) for x in cfg.paths.intake], "count": len(results),
-            "by_status": summary, "items": results[-200:]}
+            "by_status": summary, "items": results[-200:], "indexed": indexed}
 
 
 def restore(jconn: sqlite3.Connection, ident: int, dry: bool = False) -> dict:

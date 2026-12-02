@@ -184,6 +184,7 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
         ("search", "Поиск"),
         ("mail", "Почта"),
         ("server", "Сервер"),
+        ("users", "Пользователи"),
         ("app", "Приложение"),
         ("convert", "Конвертация"),
         ("net", "Сеть"),
@@ -220,7 +221,7 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
     def _bad(tab, text):
         return redirect(f"/settings?tab={tab}&err={text}")
 
-    def _col(name, label, value, *, typ="text", hint="", placeholder="", width=""):
+    def _col(name, label, value, *, typ="text", hint="", placeholder="", width="", browse=False):
         style = f' style="max-width:{width}"' if width else ""
         if isinstance(value, (list, tuple)):
             field = (f'<textarea name="{name}" rows="{max(2, min(6, len(value) + 1))}" '
@@ -229,8 +230,14 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
         else:
             field = (f'<input type="{typ}" name="{name}" value="{esc(str(value))}" '
                      f'placeholder="{esc(placeholder)}" autocomplete="off"{style}>')
+        pick = ""
+        if browse:
+            pick = (f'<div class="browsewrap"><button type="button" class="btn ghost small" '
+                    f'data-browse="{name}" data-multi="{1 if isinstance(value, (list, tuple)) else 0}">'
+                    f'Обзор…</button></div>')
         return f"""<label class="field"><span>{esc(label)}</span>
 {field}
+{pick}
 {f'<small class="dim">{hint}</small>' if hint else ''}</label>"""
 
     def _row(*items):
@@ -252,9 +259,9 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
         body = f"""
 <div class="panel">
   <h2 style="margin-top:0">Где лежит библиотека</h2>
-  {_col("calibre_library", "Каталог Calibre (основной)", p.calibre_library or "", hint="Путь к папке с книгами; metadata.db используется один раз при миграции.", placeholder="/Users/me/Calibre Library")}
-  {_col("library_extra", "Дополнительный каталог", p.library_extra or "", hint="Любая папка с книгами — индексируется вторым корнем. Пусто — ~/.booksvc/library-extra.")}
-  {_col("intake", "Папки приёма (по одной в строке)", list(p.intake or []), hint="Всё, что сюда положить, попадёт в очередь принятия.")}
+  {_col("calibre_library", "Каталог Calibre (основной)", p.calibre_library or "", hint="Путь к папке с книгами; metadata.db используется один раз при миграции.", placeholder="/Users/me/Calibre Library", browse=True)}
+  {_col("library_extra", "Дополнительный каталог", p.library_extra or "", hint="Любая папка с книгами — индексируется вторым корнем. Пусто — ~/.booksvc/library-extra.", browse=True)}
+  {_col("intake", "Папки приёма (по одной в строке)", list(p.intake or []), hint="Всё, что сюда положить, попадёт в очередь принятия. «Обзор…» дописывает строку.", browse=True)}
 </div>
 <div class="panel">
   <h2 style="margin-top:0">Что индексировать</h2>
@@ -268,6 +275,8 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
   <h2 style="margin-top:0">Приём новых книг</h2>
   {_row(_col("stable_seconds", "Ждать неподвижности файла, с", cfg.intake.stable_seconds, typ="number"),
         f'<label class="field"><span>Вложенные папки</span>{_chip("recurse", "1" if cfg.intake.recurse else "0", [("0", "Не обходить"), ("1", "Обходить")])}</label>')}
+  <label class="field"><span>Источник после приёма</span>
+  {_chip("delete_source", "1" if getattr(cfg.intake, "delete_source", True) else "0", [("1", "Забрать и удалить (перемещение)"), ("0", "Скопировать, оригинал оставить")])}</label>
   <p class="dim small">Пока файл копируется, сервис не трогает его, а ждёт, пока размер перестанет меняться.</p>
   {_col("skip_suffixes", "Не принимать расширения", list(cfg.intake.skip_suffixes or []), hint="Через запятую. Служебные и нечитаемые форматы: .part, .tmp, .crdownload и подобные.")}
 </div>
@@ -324,6 +333,53 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
 </div>
 """
         return _form("/settings/server", body)
+
+    def _tab_users(cfg):
+        from .users import list_users
+        rows = list_users(dbc())
+        role_title = {"admin": "Администратор", "user": "Читатель"}
+        tr_rows = []
+        for u in rows:
+            name = esc(u["name"])
+            role = u["role"]
+            sel = "".join(
+                f'<option value="{r}"{" selected" if r == role else ""}>{role_title[r]}</option>'
+                for r in ("user", "admin")
+            )
+            tr_rows.append(f"""<tr>
+  <td><strong>{name}</strong>{' <span class="dim small">(вы)</span>' if u.get("is_self") else ''}</td>
+  <td><form method="post" action="/settings/users/update" class="inline">
+      <input type="hidden" name="name" value="{name}">
+      <select name="role">{sel}</select>
+      <input type="password" name="password" placeholder="новый пароль (необязательно)" autocomplete="new-password" style="max-width:260px">
+      <button class="btn small" type="submit">Применить</button>
+    </form></td>
+  <td class="right"><form method="post" action="/settings/users/delete" class="inline" onsubmit="return confirm('Удалить пользователя {name}?')">
+      <input type="hidden" name="name" value="{name}">
+      <button class="btn ghost small" type="submit">Удалить</button>
+    </form></td>
+</tr>""")
+        body = f"""
+<div class="panel">
+  <h2 style="margin-top:0">Пользователи и права</h2>
+  <p class="dim small">Администратор видит и меняет все настройки. Читатель — только библиотека, поиск, книга и почта. Логин из вкладки «Сервер» всегда остаётся администратором.</p>
+  <div class="tablewrap"><table class="grid">
+    <thead><tr><th>Логин</th><th>Права</th><th class="right">Действие</th></tr></thead>
+    <tbody>{''.join(tr_rows) or '<tr><td colspan="3" class="dim">Пока только встроенный администратор.</td></tr>'}</tbody>
+  </table></div>
+</div>
+
+<div class="panel">
+  <h2 style="margin-top:0">Добавить пользователя</h2>
+  <form method="post" action="/settings/users/add">
+    {_row(_col("name", "Логин", "", placeholder="anna"),
+          _col("password", "Пароль", "", typ="password", placeholder="не короче 4 символов"),
+          f'<label class="field"><span>Права</span>{_chip("role", "user", [("user", "Читатель"), ("admin", "Администратор")])}</label>')}
+    <div class="actions"><button class="btn" type="submit">Создать</button></div>
+  </form>
+</div>
+"""
+        return body
 
     def _tab_app(cfg):
         ui = cfg.ui
@@ -520,6 +576,7 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
         builders = {
             "library": _tab_library, "search": _tab_search, "mail": _tab_mail,
             "server": _tab_server, "app": _tab_app, "convert": _tab_convert,
+            "users": _tab_users,
             "net": _tab_net, "mcp": _tab_mcp, "about": _tab_about,
         }
         if tab not in builders:
@@ -604,6 +661,7 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
             "stable_seconds": _form_int("stable_seconds", cfg.intake.stable_seconds),
             "recurse": _form_bool("recurse", cfg.intake.recurse),
             "skip_suffixes": _form_list("skip_suffixes", cfg.intake.skip_suffixes, str),
+            "delete_source": _form_bool("delete_source", getattr(cfg.intake, "delete_source", True)),
         }
         return _save("library", {"paths": paths, "index": index, "intake": intake_opts}, "Пути и индексация сохранены")
 
@@ -670,8 +728,48 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
         }
         if pwd:
             server["password"] = pwd
-        return _save("server", {"server": server},
-                     "Сервер сохранён — сменить адрес или порт можно только перезапуском службы")
+        msg = _save("server", {"server": server},
+                    "Сервер сохранён — сменить адрес или порт можно только перезапуском службы")
+        if pwd and server["user"]:
+            from .users import set_password
+            set_password(dbc(), server["user"], pwd, role="admin", create=True)
+        return msg
+
+    @app.post("/settings/users/add")
+    def settings_users_add():
+        from .users import create_user, UserError
+        name = (request.form.get("name") or "").strip()
+        pwd = request.form.get("password") or ""
+        role = request.form.get("role") or "user"
+        try:
+            create_user(dbc(), name, pwd, role)
+        except UserError as exc:
+            return _bad("users", str(exc))
+        return _saved("users", f"Пользователь {name} создан")
+
+    @app.post("/settings/users/update")
+    def settings_users_update():
+        from .users import set_password, set_role, UserError
+        name = (request.form.get("name") or "").strip()
+        pwd = (request.form.get("password") or "").strip()
+        role = request.form.get("role") or "user"
+        try:
+            set_role(dbc(), name, role)
+            if pwd:
+                set_password(dbc(), name, pwd)
+        except UserError as exc:
+            return _bad("users", str(exc))
+        return _saved("users", f"Пользователь {name} обновлён")
+
+    @app.post("/settings/users/delete")
+    def settings_users_delete():
+        from .users import delete_user, UserError
+        name = (request.form.get("name") or "").strip()
+        try:
+            delete_user(dbc(), name)
+        except UserError as exc:
+            return _bad("users", str(exc))
+        return _saved("users", f"Пользователь {name} удалён")
 
     @app.post("/settings/app")
     def settings_app():

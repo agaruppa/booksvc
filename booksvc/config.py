@@ -79,6 +79,7 @@ class IndexOpts:
 class IntakeOpts:
     stable_seconds: int = 30
     recurse: bool = False
+    delete_source: bool = True
     skip_suffixes: list[str] = field(default_factory=lambda: list(SKIP_SUFFIXES))
 
 
@@ -228,6 +229,7 @@ def load(path: Path | str | None = None, create_if_missing: bool = False) -> Con
         intake=IntakeOpts(
             stable_seconds=int(it.get("stable_seconds", 30)),
             recurse=bool(it.get("recurse", False)),
+            delete_source=bool(it.get("delete_source", True)),
             skip_suffixes=[str(x).lower() for x in it.get("skip_suffixes", SKIP_SUFFIXES)],
         ),
         convert=ConvertOpts(

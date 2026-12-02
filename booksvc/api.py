@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import os
 import sqlite3
 import threading
 import time
@@ -155,6 +156,42 @@ def create_blueprint(cfg, conn, retry_after=1.0) -> Blueprint:
             return run_intake(cfg, once=once)
 
         return jsonify({"job": _job_start("intake", work), "once": once})
+
+    @bp.get("/browse")
+    def api_browse():
+        """Список подпапок для выбора пути в настройках."""
+        raw = (request.args.get("path") or "").strip()
+        from pathlib import Path as _P
+
+        if raw:
+            base = _P(raw).expanduser()
+        else:
+            base = _P.home()
+        if not base.exists():
+            base = _P.home()
+        if base.is_file():
+            base = base.parent
+        dirs, err = [], ""
+        try:
+            with os.scandir(base) as it:
+                for e in it:
+                    if e.name.startswith("."):
+                        continue
+                    try:
+                        if e.is_dir(follow_symlinks=False):
+                            dirs.append(str(base / e.name))
+                    except OSError:
+                        continue
+        except OSError as exc:
+            err = str(exc)
+        dirs.sort(key=str.lower)
+        return jsonify({
+            "path": str(base),
+            "parent": str(base.parent) if base.parent != base else "",
+            "home": str(_P.home()),
+            "dirs": dirs[:500],
+            "error": err,
+        })
 
     @bp.get("/jobs")
     def api_jobs():
