@@ -8,6 +8,7 @@ mobi/azw3 требует внешнего ebook-convert — если он ест
 from __future__ import annotations
 
 import html
+import os
 import re
 import shutil
 import subprocess
@@ -280,29 +281,74 @@ def write_docx(doc: Doc, out: Path) -> Path:
     return out
 
 
+FONT_CANDIDATES = [
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    "/usr/share/fonts/dejavu/DejaVuSans.ttf",
+    "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+    "/usr/share/fonts/truetype/freefont/FreeSans.ttf",
+    "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
+    "/System/Library/Fonts/Supplemental/Arial.ttf",
+    "/System/Library/Fonts/Supplemental/Verdana.ttf",
+    "/Library/Fonts/Arial Unicode.ttf",
+    "/Library/Fonts/Arial.ttf",
+    "/usr/share/fonts/truetype/msttcorefonts/Arial.ttf",
+]
+
+
+def find_unicode_font() -> Path | None:
+    """Первый найденный TTF с кириллицей. Нужен для PDF: встроенные шрифты fpdf — latin-1."""
+    env = os.environ.get("BOOKSVC_PDF_FONT")
+    if env and Path(env).is_file():
+        return Path(env)
+    for c in FONT_CANDIDATES:
+        p = Path(c)
+        if p.is_file():
+            return p
+    return None
+
+
+def _pdf_font(pdf) -> str:
+    """Регистрирует Unicode-шрифт и возвращает имя семейства. Без него russian текст роняет fpdf."""
+    font = find_unicode_font()
+    if font is None:
+        raise ConvertError(
+            "не найден шрифт с кириллицей для PDF — укажите путь в BOOKSVC_PDF_FONT "
+            "(например /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf)"
+        )
+    pdf.add_font("book", "", str(font))
+    bold = font.with_name(font.stem.replace("Regular", "Bold") + font.suffix)
+    pdf.add_font("book", "B", str(bold if bold.is_file() else font))
+    return "book"
+
+
 def write_pdf(doc: Doc, out: Path) -> Path:
     try:
         from fpdf import FPDF
     except ImportError as exc:
         raise ConvertError("fpdf2 не установлен: pip install fpdf2") from exc
-    pdf = FPDF(format="A5")
+    pdf = FPDF(unit="mm", format=(148, 210))  # ISO A5, без предупреждения fpdf2 2.8
     pdf.set_auto_page_break(True, margin=15)
+    family = _pdf_font(pdf)
+    def mc(h: float, text: str) -> None:
+        # fpdf2 2.8+ по умолчанию ставит курсор в правый край — следующий w=0 упирается в ноль
+        pdf.multi_cell(0, h, text, new_x="LMARGIN", new_y="NEXT")
+
     pdf.add_page()
-    pdf.set_font("Helvetica", "B", 20)
-    pdf.multi_cell(0, 10, doc.title)
-    pdf.set_font("Helvetica", "", 11)
+    pdf.set_font(family, "B", 20)
+    mc(10, doc.title)
+    pdf.set_font(family, "", 11)
     if doc.authors:
-        pdf.multi_cell(0, 6, ", ".join(doc.authors))
+        mc(6, ", ".join(doc.authors))
     pdf.ln(6)
     for ch in doc.chapters:
         pdf.add_page()
         if ch.title:
-            pdf.set_font("Helvetica", "B", 14)
-            pdf.multi_cell(0, 8, ch.title)
+            pdf.set_font(family, "B", 14)
+            mc(8, ch.title)
             pdf.ln(3)
-        pdf.set_font("Helvetica", "", 10)
-        for p in ch.paras:
-            pdf.multi_cell(0, 5, p)
+        pdf.set_font(family, "", 10)
+        for para in ch.paras:
+            mc(5, para)
             pdf.ln(2)
     pdf.output(str(out))
     return out
