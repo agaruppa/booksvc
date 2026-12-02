@@ -197,6 +197,7 @@ def ensure_default_admin(conn: sqlite3.Connection, name: str, password: str) -> 
     if count(conn) or not name:
         return
     create_user(conn, name, password or random_password(), "admin")
+    conn.commit()
 
 
 def random_password() -> str:
