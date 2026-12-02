@@ -75,6 +75,15 @@ header nav a{
 }
 header nav a:hover{color:var(--fg);background:var(--surface-2)}
 header nav a.on{color:var(--fg);background:var(--surface-2)}
+.langpick{margin-left:6px;flex:0 0 auto}
+.langpick select{
+  appearance:none;-webkit-appearance:none;border:1px solid var(--line);background:var(--surface-2);
+  color:var(--fg);font:inherit;font-size:13px;padding:5px 24px 5px 9px;border-radius:9px;cursor:pointer;
+  background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);
+  background-position:calc(100% - 14px) calc(50% - 1px),calc(100% - 9px) calc(50% - 1px);
+  background-size:5px 5px,5px 5px;background-repeat:no-repeat;max-width:130px;text-overflow:ellipsis;
+}
+.langpick select:hover{border-color:var(--accent)}
 
 main{max-width:1180px;margin:0 auto;padding:26px 20px 72px}
 
@@ -292,6 +301,14 @@ def _ui(cfg):
     return getattr(cfg, "ui", None) if cfg is not None else None
 
 
+def _lang_options() -> str:
+    cur = i18n.get_language()
+    out = []
+    for item in i18n.LANGUAGES:
+        code, name = (item, item) if isinstance(item, str) else (item[0], item[1])
+        out.append(f'<option value="{_esc(code)}"{" selected" if code == cur else ""}>{_esc(name)}</option>')
+    return "".join(out)
+
 def layout(title: str, body: str, active: str = "", cfg=None) -> str:
     nav = [("/", tr("Библиотека")), ("/search", tr("Поиск")), ("/mail", tr("Почта")), ("/settings", tr("Настройки"))]
     try:
@@ -337,6 +354,9 @@ def layout(title: str, body: str, active: str = "", cfg=None) -> str:
 <header>
   <a class="brand" href="/"><span class="dot"></span>{app_name}</a>
   <nav>{links}</nav>
+  <form class="langpick" method="post" action="/lang?next={quote(request.full_path if request.query_string else request.path, safe='/')}">
+    <select name="lang" aria-label="{_t('Язык интерфейса')}" onchange="this.form.submit()">{_lang_options()}</select>
+  </form>
 </header>
 <main>{body}</main>
 <div id="fpick" class="fpick" hidden>
