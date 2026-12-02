@@ -62,28 +62,20 @@ say "ставлю зависимости"
 "$VENV_PY" -m pip install --quiet -e "$DIR/app"
 
 CONFIG="$HOME/.booksvc/config.toml"
-if [ ! -f "$CONFIG" ]; then
-    say "создаю конфиг $CONFIG"
-    mkdir -p "$(dirname "$CONFIG")"
-    sed -e "s|^port = 8095|port = $PORT|" "$DIR/app/config.example.toml" > "$CONFIG"
-    # пути вида ~/.booksvc заменяем на абсолютные: под systemd/launchd свой HOME
-    sed -i -e "s|~/.booksvc|$HOME/.booksvc|g" "$CONFIG"
-elif [ "$PORT_SET" -eq 1 ]; then
-    say "конфиг уже есть: $CONFIG, меняю порт на $PORT"
-    cp "$CONFIG" "$CONFIG.bak-$(date +%Y%m%d%H%M%S)"
-    sed -i -e "s|^port = [0-9]*|port = $PORT|" "$CONFIG"
-else
-    PORT=$("$VENV_PY" - "$CONFIG" <<'PY'
+
+# порт: явный --port/BOOKSVC_PORT важнее, иначе берём из существующего конфига
+if [ "$PORT_SET" -eq 0 ] && [ -f "$CONFIG" ]; then
+    PORT=$("$VENV_PY" - "$CONFIG" <<'PYCFG'
 import sys, tomllib
 with open(sys.argv[1], "rb") as f:
     print(int(tomllib.load(f).get("server", {}).get("port", 8095)))
-PY
+PYCFG
 )
-    say "конфиг уже есть: $CONFIG, порт из него: $PORT"
+    say "порт из существующего конфига: $PORT"
 fi
 
 say "проверяю порт $PORT"
-if "$VENV_PY" - "$PORT" <<'PY'
+if "$VENV_PY" - "$PORT" <<'PYFREE'
 import socket, sys
 p = int(sys.argv[1])
 s = socket.socket()
@@ -94,13 +86,13 @@ except OSError:
     sys.exit(1)
 finally:
     s.close()
-PY
+PYFREE
 then
     :
 else
     BODY=$(curl -fsS --max-time 3 "http://127.0.0.1:$PORT/health" 2>/dev/null || true)
     case "$BODY" in
-        *\"service\":\ \"booksvc\"*|*\"booksvc\"*)
+        *booksvc*)
             say "порт $PORT занят уже запущенным booksvc — обновляю поверх" ;;
         *)
             printf 'ответ на /health: %s\n' "${BODY:-нет}" >&2
@@ -108,9 +100,27 @@ else
     esac
 fi
 
+if [ ! -f "$CONFIG" ]; then
+    say "создаю конфиг $CONFIG"
+    mkdir -p "$(dirname "$CONFIG")"
+    sed -e "s|^port = 8095|port = $PORT|" "$DIR/app/config.example.toml" > "$CONFIG"
+    # пути вида ~/.booksvc заменяем на абсолютные: под systemd/launchd свой HOME
+    sed -i -e "s|~/.booksvc|$HOME/.booksvc|g" "$CONFIG"
+elif [ "$PORT_SET" -eq 1 ]; then
+    say "конфиг уже есть: $CONFIG, меняю порт на $PORT"
+    cp "$CONFIG" "$CONFIG.bak-$(date +%Y%m%d%H%M%S)"
+    sed -i -e "s|^port = [0-9]*|port = $PORT|" "$CONFIG"
+fi
+
 say "инициализация состояния"
 (cd "$DIR/app" && "$VENV_PY" -m booksvc.cli -c "$CONFIG" init)
-(cd "$DIR/app" && "$VENV_PY" -m booksvc.cli -c "$CONFIG" doctor) || true
+set +e
+(cd "$DIR/app" && "$VENV_PY" -m booksvc.cli -c "$CONFIG" doctor)
+DOC=$?
+set -e
+if [ "$DOC" -ne 0 ]; then
+    die "самопроверка нашла неисправности (код $DOC); исправьте и запустите установку снова"
+fi
 
 if [ "$SERVICE" -eq 0 ]; then
     say "готово. Запуск вручную:"
