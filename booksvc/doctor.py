@@ -20,15 +20,26 @@ def _res(status: str, message: str, hint: str = "") -> dict:
     return {"status": status, "message": message, "hint": hint}
 
 def tr(template: str, **kw) -> str:
-    """Подстановка вида tr("порт {t0} занят", t0=8091).
+    """Подстановка вида tr("свободно {t1:.1f} ГиБ", t1=12.345).
 
-    В отличие от str.format не падает на посторонних фигурных скобках
-    и на отсутствующих ключах: неизвестный {tN} остаётся как есть.
+    Понимает форматную спецификацию в фигурных скобках ({t1:.1f}), не падает
+    на неизвестных ключах — такой плейсхолдер остаётся как есть.
     """
-    out = template
-    for key, val in kw.items():
-        out = out.replace("{" + key + "}", str(val))
-    return out
+    import re as _re
+
+    def sub(m):
+        key, spec = m.group(1), m.group(2)
+        if key not in kw:
+            return m.group(0)
+        val = kw[key]
+        if spec:
+            try:
+                return format(val, spec.lstrip(":"))
+            except Exception:
+                return str(val)
+        return str(val)
+
+    return _re.sub(r"\{(\w+)(:[^{}]*)?\}", sub, template)
 
 
 def check_python() -> dict:
