@@ -422,14 +422,25 @@ def create_app(cfg, conn: sqlite3.Connection | None = None) -> Flask:
     @app.post("/book/<int:bid>/convert")
     def do_convert(bid: int):
         r = book_row(bid)
-        fmt = (request.form.get("fmt") or "").lower()
+        fmt = (request.form.get("fmt") or request.args.get("fmt") or "").lower().strip().lstrip(".")
+        if not fmt:
+            return layout("Ошибка конвертации",
+                          _flash("не выбран формат", "err") + '<p><a class="btn ghost" href="/book/%d">Назад</a></p>' % bid,
+                          "/", cfg), 400
         try:
             out = convert.convert_book(r, fmt, cache_dir=Path(cfg.paths.cache))
         except convert.ConvertError as e:
             return layout("Ошибка конвертации",
                           _flash(str(e), "err") + '<p><a class="btn ghost" href="/book/%d">Назад</a></p>' % bid,
                           "/", cfg), 400
-        return send_file(out, as_attachment=True, download_name=out.name)
+        resp = send_file(out, as_attachment=False, download_name=out.name)
+        stem = _ascii_name(Path(out.name).stem)
+        resp.headers["Content-Disposition"] = (
+            'attachment; filename="%s%s"; filename*=UTF-8\'\'%s'
+            % (stem, out.suffix, quote(out.name, safe=""))
+        )
+        resp.headers["Content-Type"] = _MIME.get(out.suffix.lstrip("."), "application/octet-stream")
+        return resp
 
     @app.get("/health")
     def health():
@@ -455,6 +466,45 @@ def create_app(cfg, conn: sqlite3.Connection | None = None) -> Flask:
     app.register_blueprint(opdsmod.create_blueprint(cfg, dbc(), check_auth))
     app.register_blueprint(apimod.create_blueprint(cfg, dbc()))
     return app
+
+
+_MIME = {
+    "epub": "application/epub+zip",
+    "kepub": "application/epub+zip",
+    "pdf": "application/pdf",
+    "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "fb2": "application/x-fictionbook+xml",
+    "html": "text/html; charset=utf-8",
+    "txt": "text/plain; charset=utf-8",
+    "md": "text/markdown; charset=utf-8",
+}
+
+
+_ASCII = {
+    "а": "a", "б": "b", "в": "v", "г": "g", "д": "d", "е": "e", "ё": "e",
+    "ж": "zh", "з": "z", "и": "i", "й": "y", "к": "k", "л": "l", "м": "m",
+    "н": "n", "о": "o", "п": "p", "р": "r", "с": "s", "т": "t", "у": "u",
+    "ф": "f", "х": "h", "ц": "ts", "ч": "ch", "ш": "sh", "щ": "sch",
+    "ъ": "", "ы": "y", "ь": "", "э": "e", "ю": "yu", "я": "ya",
+}
+
+
+def _ascii_name(name: str) -> str:
+    """Латинский запасной вариант имени файла (для старых клиентов)."""
+    out = []
+    for ch in name:
+        low = ch.lower()
+        if low in _ASCII:
+            rep = _ASCII[low]
+            out.append(rep.upper() if ch.isupper() and rep else rep)
+        elif ch.isalnum() and ch.isascii():
+            out.append(ch)
+        elif ch in " -_":
+            out.append(ch)
+        else:
+            out.append("_")
+    res = "".join(out).strip(" ._") or "book"
+    return res
 
 
 def _num(n) -> str:
