@@ -110,7 +110,12 @@ if [ ! -f "$CONFIG" ]; then
 elif [ "$PORT_SET" -eq 1 ]; then
     say "конфиг уже есть: $CONFIG, меняю порт на $PORT"
     cp "$CONFIG" "$CONFIG.bak-$(date +%Y%m%d%H%M%S)"
-    sed -i -e "s|^port = [0-9]*|port = $PORT|" "$CONFIG"
+    # меняем только первый `port =` (это [server]); порт SMTP трогать нельзя
+    "$VENV_PY" -c 'import re,sys
+p,s=sys.argv[1],sys.argv[2]
+t=open(p,encoding="utf-8").read()
+t=re.sub(r"(?m)^port = \d+", "port = "+s, t, count=1)
+open(p,"w",encoding="utf-8").write(t)' "$CONFIG" "$PORT"
 fi
 
 say "инициализация состояния"
