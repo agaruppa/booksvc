@@ -48,7 +48,7 @@ sh install.sh
 Параметры: `--port`, `--dir`, `--no-service`, `--repo`. Переменные `BOOKSVC_DIR`,
 `BOOKSVC_PORT`, `BOOKSVC_REPO`.
 
-После установки откройте <http://127.0.0.1:8090/>.
+После установки откройте <http://127.0.0.1:8095/>.
 
 ### Без автоустановки
 
@@ -69,7 +69,7 @@ python3 -m venv .venv && .venv/bin/pip install -e .
 ```toml
 [server]
 hosts = ["127.0.0.1"]   # "0.0.0.0" — доступ из локальной сети
-port = 8090
+port = 8095
 user = ""               # Basic Auth; пусто только для localhost
 password = ""
 

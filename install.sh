@@ -13,13 +13,15 @@ set -eu
 REPO="${BOOKSVC_REPO:-https://github.com/agaruppa/booksvc.git}"
 BRANCH="${BOOKSVC_BRANCH:-main}"
 DIR="${BOOKSVC_DIR:-$HOME/booksvc-app}"
-PORT="${BOOKSVC_PORT:-8090}"
+PORT="${BOOKSVC_PORT:-8095}"
+PORT_SET=0
+if [ -n "${BOOKSVC_PORT:-}" ]; then PORT_SET=1; fi
 SERVICE=1
 
 while [ $# -gt 0 ]; do
     case "$1" in
         --no-service) SERVICE=0 ;;
-        --port) shift; PORT="$1" ;;
+        --port) shift; PORT="$1"; PORT_SET=1 ;;
         --dir) shift; DIR="$1" ;;
         --repo) shift; REPO="$1" ;;
         -h|--help) sed -n '2,12p' "$0"; exit 0 ;;
@@ -63,7 +65,45 @@ CONFIG="$HOME/.booksvc/config.toml"
 if [ ! -f "$CONFIG" ]; then
     say "создаю конфиг $CONFIG"
     mkdir -p "$(dirname "$CONFIG")"
-    sed -e "s|^port = 8090|port = $PORT|" "$DIR/app/config.example.toml" > "$CONFIG"
+    sed -e "s|^port = 8095|port = $PORT|" "$DIR/app/config.example.toml" > "$CONFIG"
+elif [ "$PORT_SET" -eq 1 ]; then
+    say "конфиг уже есть: $CONFIG, меняю порт на $PORT"
+    cp "$CONFIG" "$CONFIG.bak-$(date +%Y%m%d%H%M%S)"
+    sed -i -e "s|^port = [0-9]*|port = $PORT|" "$CONFIG"
+else
+    PORT=$("$VENV_PY" - "$CONFIG" <<'PY'
+import sys, tomllib
+with open(sys.argv[1], "rb") as f:
+    print(int(tomllib.load(f).get("server", {}).get("port", 8095)))
+PY
+)
+    say "конфиг уже есть: $CONFIG, порт из него: $PORT"
+fi
+
+say "проверяю порт $PORT"
+if "$VENV_PY" - "$PORT" <<'PY'
+import socket, sys
+p = int(sys.argv[1])
+s = socket.socket()
+s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+try:
+    s.bind(("127.0.0.1", p))
+except OSError:
+    sys.exit(1)
+finally:
+    s.close()
+PY
+then
+    :
+else
+    BODY=$(curl -fsS --max-time 3 "http://127.0.0.1:$PORT/health" 2>/dev/null || true)
+    case "$BODY" in
+        *\"service\":\ \"booksvc\"*|*\"booksvc\"*)
+            say "порт $PORT занят уже запущенным booksvc — обновляю поверх" ;;
+        *)
+            printf 'ответ на /health: %s\n' "${BODY:-нет}" >&2
+            die "порт $PORT занят другим процессом (не booksvc); выберите другой: --port 8096" ;;
+    esac
 fi
 
 say "инициализация состояния"
@@ -147,11 +187,18 @@ fi
 
 sleep 2
 set +e
-curl -fsS "http://127.0.0.1:$PORT/health" >/dev/null 2>&1
+BODY=$(curl -fsS --max-time 5 "http://127.0.0.1:$PORT/health" 2>/dev/null)
 RC=$?
 set -e
-if [ "$RC" -eq 0 ]; then
-    say "сервис отвечает: http://127.0.0.1:$PORT/"
-else
-    printf 'сервис пока не отвечает на /health; смотрите логи в %s/logs\n' "$HOME/.booksvc"
-fi
+case "$BODY" in
+    *\"service\":\ \"booksvc\"*|*booksvc*)
+        say "сервис отвечает: http://127.0.0.1:$PORT/  ($BODY)" ;;
+    *)
+        printf 'сервис не ответил как booksvc (http rc=%s, тело: %s)\n' "$RC" "${BODY:-пусто}" >&2
+        if [ "$OS" = "Darwin" ]; then
+            printf 'смотрите логи: %s/logs/launchd.err.log\n' "$HOME/.booksvc" >&2
+        else
+            printf 'смотрите: systemctl status booksvc; journalctl -u booksvc -n 40\n' >&2
+        fi
+        exit 1 ;;
+esac

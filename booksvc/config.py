@@ -48,7 +48,7 @@ class Paths:
 @dataclass
 class Server:
     hosts: list[str] = field(default_factory=lambda: ["127.0.0.1"])
-    port: int = 8090
+    port: int = 8095
     user: str = ""
     password: str = ""
 
@@ -179,7 +179,7 @@ def load(path: Path | str | None = None, create_if_missing: bool = False) -> Con
         ),
         server=Server(
             hosts=_hosts(raw),
-            port=int(cfg.get("port", 8090)),
+            port=int(cfg.get("port", 8095)),
             user=str(cfg.get("user", "") or ""),
             password=str(os.environ.get(r"BOOKSVC_PASSWORD") or cfg.get("password", "") or ""),
         ),

@@ -433,11 +433,13 @@ def create_app(cfg, conn: sqlite3.Connection | None = None) -> Flask:
 
     @app.get("/health")
     def health():
+        from . import __version__
         try:
             n = dbc().execute("SELECT count(*) FROM books").fetchone()[0]
         except Exception as e:  # noqa: BLE001
-            return {"ok": False, "error": str(e)}, 500
-        return {"ok": True, "books": n}
+            return {"ok": False, "service": "booksvc", "version": __version__,
+                    "error": str(e)}, 500
+        return {"ok": True, "service": "booksvc", "version": __version__, "books": n}
 
     from .pages import register
     register(app, cfg, dbc, layout, _esc, _flash, book_row, PAGE)

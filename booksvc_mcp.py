@@ -4,7 +4,7 @@
 где виден сервис; сама книга-библиотека и индекс живут на машине сервиса.
 
 Переменные окружения:
-  BOOKSVC_URL   — база, по умолчанию http://127.0.0.1:8090
+  BOOKSVC_URL   — база, по умолчанию http://127.0.0.1:8095
   BOOKSVC_USER  — Basic Auth логин (если сервис требует)
   BOOKSVC_PASS  — Basic Auth пароль
   BOOKSVC_DL    — куда сохранять скачанное, по умолчанию /var/minis/shared/books
@@ -23,7 +23,7 @@ from pathlib import Path
 
 from mcp.server.mcpserver import MCPServer
 
-URL = os.environ.get("BOOKSVC_URL", "http://127.0.0.1:8090").rstrip("/")
+URL = os.environ.get("BOOKSVC_URL", "http://127.0.0.1:8095").rstrip("/")
 USER = os.environ.get("BOOKSVC_USER", "")
 PASSWORD = os.environ.get("BOOKSVC_PASS", "")
 DL_DIR = Path(os.environ.get("BOOKSVC_DL", "/var/minis/shared/books"))
