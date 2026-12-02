@@ -27,3 +27,6 @@ booksvc = "booksvc.cli:main"
 
 [tool.setuptools]
 packages = ["booksvc"]
+
+[tool.setuptools.package-data]
+booksvc = ["locales/*.json", "static/icons/*.png", "static/*", "templates/*", "config.example.toml"]

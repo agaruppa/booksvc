@@ -281,18 +281,41 @@ def write_docx(doc: Doc, out: Path) -> Path:
     return out
 
 
-FONT_CANDIDATES = [
-    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-    "/usr/share/fonts/dejavu/DejaVuSans.ttf",
-    "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
-    "/usr/share/fonts/truetype/freefont/FreeSans.ttf",
-    "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
-    "/System/Library/Fonts/Supplemental/Arial.ttf",
-    "/System/Library/Fonts/Supplemental/Verdana.ttf",
-    "/Library/Fonts/Arial Unicode.ttf",
-    "/Library/Fonts/Arial.ttf",
-    "/usr/share/fonts/truetype/msttcorefonts/Arial.ttf",
-]
+def _font_candidates() -> list[str]:
+    """Шрифты с кириллицей для PDF: Linux, macOS и Windows. Собирается один раз при импорте."""
+    out = [
+        # Linux
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+        "/usr/share/fonts/truetype/freefont/FreeSans.ttf",
+        "/usr/share/fonts/truetype/msttcorefonts/Arial.ttf",
+        # macOS, системные
+        "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
+        "/System/Library/Fonts/Supplemental/Arial.ttf",
+        "/System/Library/Fonts/Supplemental/Verdana.ttf",
+        "/System/Library/Fonts/Helvetica.ttc",
+        "/Library/Fonts/Arial Unicode.ttf",
+        "/Library/Fonts/Arial.ttf",
+    ]
+    # Windows: C:\Windows\Fonts и шрифты, поставленные для одного пользователя
+    windir = os.environ.get("WINDIR") or os.environ.get("SystemRoot") or r"C:\Windows"
+    for name in ("segoeui.ttf", "arial.ttf", "tahoma.ttf", "calibri.ttf", "verdana.ttf"):
+        out.append(str(Path(windir) / "Fonts" / name))
+    local = os.environ.get("LOCALAPPDATA")
+    if local:
+        for name in ("segoeui.ttf", "arial.ttf"):
+            out.append(str(Path(local) / "Microsoft" / "Windows" / "Fonts" / name))
+    # Пользовательские каталоги шрифтов на macOS и Linux
+    home = os.environ.get("HOME") or os.environ.get("USERPROFILE")
+    if home:
+        out.append(str(Path(home) / "Library" / "Fonts" / "Arial Unicode.ttf"))
+        out.append(str(Path(home) / ".fonts" / "DejaVuSans.ttf"))
+        out.append(str(Path(home) / ".local" / "share" / "fonts" / "DejaVuSans.ttf"))
+    return out
+
+
+FONT_CANDIDATES = _font_candidates()
 
 
 def find_unicode_font() -> Path | None:

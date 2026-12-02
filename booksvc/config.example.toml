@@ -1,0 +1,56 @@
+# «Books Online» — конфигурация.
+# Скопируйте в ~/.booksvc/config.toml (или укажите путь через BOOKSVC_CONFIG).
+# Пароль веб-доступа можно не писать здесь: он берётся из BOOKSVC_PASSWORD.
+# Пароль SMTP — из BOOKSVC_SMTP_PASSWORD.
+
+[ui]
+language = ""                # ru | en | uk | ... ; пусто — выбор при первом входе
+title = "Books Online"       # название в шапке и в ярлыке на телефоне
+
+[server]
+hosts = ["127.0.0.1"]        # адреса прослушивания; "0.0.0.0" — доступ из локальной сети
+port = 8095
+user = ""                    # Basic Auth; пусто — без пароля (только для localhost!)
+password = ""
+
+[paths]
+state = "~/.booksvc"                       # индекс, обложки, кеш, логи, журнал
+calibre_library = ""                       # папка с metadata.db и книгами (можно оставить пусто)
+library_extra = "~/.booksvc/library-extra" # корень для книг вне Calibre
+intake = ["~/.booksvc/inbox"]              # папки-приёмники: сюда кладут новые файлы
+
+[index]
+formats = ["fb2", "epub", "pdf", "mobi", "azw3", "djvu", "cbz", "cbr", "txt"]
+chunk_size = 600             # символов в чанке текста; 1200 — если книги крупные
+chunk_overlap = 60
+cover_sizes = ["200x300", "400x600"]
+
+[intake]
+stable_seconds = 30          # файл считается готовым, если не менялся столько секунд
+recurse = false              # обходить подпапки приёмника
+skip_suffixes = [".part", ".crdownload", ".tmp", ".download"]
+
+[convert]
+# ebook-convert нужен только для mobi/azw3; без него эти форматы недоступны
+ebook_convert = ""
+cache_ttl_days = 30
+cache_max_mb = 2048
+
+[network]
+openlibrary = false          # дозапрос метаданных во внешние источники
+googlebooks = false
+timeout = 8
+
+[embeddings]
+enabled = false              # семантический поиск (этап 3)
+url = "http://127.0.0.1:8081/v1/embeddings"
+model = "Qwen3-Embedding-0.6B"
+batch = 8
+
+[smtp]
+host = "smtp.gmail.com"
+port = 587
+mode = "starttls"            # starttls | ssl | plain
+user = ""
+password = ""                # лучше пусто + переменная BOOKSVC_SMTP_PASSWORD
+sender = ""                  # по умолчанию равен user

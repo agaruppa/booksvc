@@ -31,19 +31,31 @@
 
 ## Установка
 
-Требуется Python 3.11+ (macOS Apple Silicon, Linux x86_64/aarch64).
+Требуется Python 3.11+.
+
+| Система | Как ставить | Автозапуск |
+|---|---|---|
+| macOS (Apple Silicon / Intel) | `sh install.sh` | LaunchAgent `~/Library/LaunchAgents/com.agaruppa.booksvc.plist` |
+| Linux (x86_64 / aarch64) | `sh install.sh` | systemd: `booksvc.service` |
+| Windows 10/11 | `powershell -ExecutionPolicy Bypass -File install.ps1` | Планировщик заданий, при входе пользователя |
+| Docker (любая система) | `docker compose up -d` | `restart: unless-stopped` |
 
 ```sh
 git clone https://github.com/agaruppa/booksvc.git
 cd booksvc
-sh install.sh
+sh install.sh          # macOS, Linux
+```
+```powershell
+git clone https://github.com/agaruppa/booksvc.git
+cd booksvc
+powershell -ExecutionPolicy Bypass -File install.ps1   # Windows
+```
+```sh
+docker compose up -d   # Docker, библиотека монтируется в ./library
 ```
 
-`install.sh` создаёт `~/booksvc-app` с клоном и venv, ставит зависимости,
+`install.sh` создаёт каталог `~/booksvc-app` с клоном и venv, ставит зависимости,
 готовит `~/.booksvc/config.toml` и включает автозапуск:
-
-- **macOS** — пользовательский LaunchAgent `~/Library/LaunchAgents/com.agaruppa.booksvc.plist`;
-- **Linux** — systemd: `booksvc.service` (системный от root, пользовательский иначе).
 
 Повторный запуск `install.sh` — это обновление: код подтягивается из git,
 конфиг и библиотека сохраняются, служба перезапускается. Порт по умолчанию —

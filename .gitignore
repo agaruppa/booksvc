@@ -35,3 +35,6 @@ Thumbs.db
 .idea/
 .vscode/
 *.swp
+
+# внутренние документы, не для публичного репозитория
+docs/VISION-NETWORK.md

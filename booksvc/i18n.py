@@ -29,6 +29,11 @@ LANGUAGES: list[tuple[str, str, str]] = [
 
 CODES = [c for c, _, _ in LANGUAGES]
 NATIVE = {c: n for c, n, _ in LANGUAGES}
+# BCP-47 для <html lang>, манифеста и Content-Language.
+LANG_TAG = {
+    "ru": "ru", "en": "en", "es": "es", "fr": "fr", "de": "de",
+    "pt": "pt-BR", "zh": "zh-Hans",
+}
 DEFAULT = "ru"
 
 _lock = threading.Lock()

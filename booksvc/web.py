@@ -801,13 +801,14 @@ def create_app(cfg, conn: sqlite3.Connection | None = None) -> Flask:
     @app.get("/manifest.webmanifest")
     def manifest():
         ui = _ui(cfg)
+        lang = i18n.get_language()
         name = (ui.title if ui else "Книга онлайн")
         short = (ui.short_name if ui else "Книги")
         accent = (ui.accent if ui else "#0a84ff")
         body = {
             "name": name,
             "short_name": short,
-            "description": "Домашняя библиотека: поиск, чтение, отправка на читалку",
+            "description": tr("Домашняя библиотека: поиск, чтение, отправка на читалку"),
             "start_url": "/",
             "scope": "/",
             "display": "standalone",
@@ -815,18 +816,21 @@ def create_app(cfg, conn: sqlite3.Connection | None = None) -> Flask:
             "orientation": "any",
             "background_color": "#0a0a0c",
             "theme_color": accent,
-            "lang": "ru",
+            "lang": i18n.LANG_TAG.get(i18n.get_language(), "ru"),
             "dir": "ltr",
             "categories": ["books", "education", "productivity"],
             "icons": [
                 {"src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+                {"src": "/static/icons/icon-256.png", "sizes": "256x256", "type": "image/png", "purpose": "any"},
+                {"src": "/static/icons/icon-384.png", "sizes": "384x384", "type": "image/png", "purpose": "any"},
                 {"src": "/static/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
                 {"src": "/static/icons/icon-maskable-512.png", "sizes": "512x512",
                  "type": "image/png", "purpose": "maskable"},
             ],
             "shortcuts": [
-                {"name": "Поиск", "url": "/search"},
-                {"name": "Почта", "url": "/mail"},
+                {"name": tr("Поиск"), "url": "/search"},
+                {"name": tr("Почта"), "url": "/mail"},
+                {"name": tr("Настройки"), "url": "/settings"},
             ],
         }
         return Response(json.dumps(body, ensure_ascii=False), 200,

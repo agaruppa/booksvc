@@ -65,6 +65,7 @@
  "Действие": "Acción",
  "Для этой книги нет формата, из которого я умею конвертировать. Доступно только скачивание.": "Este libro no tiene un formato convertible. Solo descarga.",
  "Добавить пользователя": "Añadir usuario",
+ "Домашняя библиотека: поиск, чтение, отправка на читалку": "Biblioteca en casa: busca, lee y envía a tu lector",
  "Дополнительный каталог": "Carpeta adicional",
  "Доступ: без пароля — включите Basic Auth во вкладке «Сервер», если сервис открыт в сеть": "Acceso: sin contraseña — active Basic Auth en la pestaña Servidor si el servicio está expuesto a la red",
  "Доступ: требуется Basic Auth (логин/пароль сервера)": "Acceso: se requiere Basic Auth (usuario/contraseña del servidor)",

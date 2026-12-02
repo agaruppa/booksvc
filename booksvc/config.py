@@ -178,12 +178,43 @@ def _hosts(cfg: dict) -> list[str]:
     return [str(h) for h in hosts]
 
 
+def _example_text() -> str:
+    """Полный образец конфига: рядом с репозиторием или в самом пакете."""
+    here = Path(__file__).resolve().parent
+    for cand in (
+        here.parent / "config.example.toml",
+        here / "config.example.toml",
+        Path.cwd() / "config.example.toml",
+    ):
+        try:
+            if cand.is_file():
+                return cand.read_text(encoding="utf-8")
+        except OSError:
+            continue
+    return (
+        "# «Books Online» — конфигурация\n"
+        "[paths]\n"
+        'state = "~/.booksvc"\n'
+        'calibre_library = ""\n'
+        'library_extra = ""\n'
+        "intake = []\n"
+        "\n[server]\n"
+        'hosts = ["127.0.0.1"]\n'
+        "port = 8095\n"
+        'user = ""\n'
+        'password = ""\n'
+        "\n[ui]\n"
+        'language = ""\n'
+        'title = "Books Online"\n'
+    )
+
+
 def load(path: Path | str | None = None, create_if_missing: bool = False) -> Config:
     p = Path(path) if path else find_config()
     p = Path(os.path.expanduser(str(p)))
     if create_if_missing and not p.exists():
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text("# «Книга онлайн» — конфигурация\n", encoding="utf-8")
+        p.write_text(_example_text(), encoding="utf-8")
     raw: dict = {}
     if p.exists():
         with open(p, "rb") as fh:
