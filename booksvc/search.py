@@ -26,8 +26,22 @@ def _terms(q: str) -> tuple[list[str], list[str]]:
     return long_terms, short_terms
 
 
-def _match_expr(terms: list[str]) -> str:
-    return " AND ".join('"%s"' % t.replace('"', '""') for t in terms)
+def _match_expr(terms: list[str], fuzzy: bool = True) -> str:
+    """Термы длиннее 5 символов получают ещё и усечённый префикс.
+
+    Так «мембрана» находит «мембраны/мембраной», а не только точную подстроку:
+    trigram-индекс умеет префиксный поиск по усечённой основе.
+    """
+    parts = []
+    for t in terms:
+        t = t.replace('"', '""')
+        if fuzzy and len(t) >= 6:
+            parts.append('("%s" OR "%s"*)' % (t, t[:-2]))
+        elif fuzzy and len(t) == 5:
+            parts.append('("%s" OR "%s"*)' % (t, t[:-1]))
+        else:
+            parts.append('"%s"' % t)
+    return " AND ".join(parts)
 
 
 def _short_filter(short_terms: list[str]) -> tuple[str, list]:
@@ -63,7 +77,7 @@ def search(conn: sqlite3.Connection, query: str, limit: int = 50, offset: int = 
     ids: list[int] = []
     order = "bm25"
     if terms:
-        expr = _match_expr(terms)
+        expr = _match_expr(terms, fuzzy)
         sfx, sargs = _short_filter(short)
         rows = conn.execute(
             f"""SELECT b.id FROM books_fts JOIN books b ON b.id=books_fts.book_id

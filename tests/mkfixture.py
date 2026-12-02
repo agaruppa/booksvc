@@ -26,7 +26,7 @@ def main():
     conn = sqlite3.connect(DST / "metadata.db")
     conn.executescript("""
         CREATE TABLE books(id INTEGER PRIMARY KEY, title TEXT, series_index REAL,
-            author_sort TEXT, timestamp TEXT, pubdate TEXT);
+            author_sort TEXT, timestamp TEXT, pubdate TEXT, path TEXT);
         CREATE TABLE authors(id INTEGER PRIMARY KEY, name TEXT, sort TEXT);
         CREATE TABLE books_authors_link(book INTEGER, author INTEGER);
         CREATE TABLE series(id INTEGER PRIMARY KEY, name TEXT);
@@ -42,8 +42,9 @@ def main():
         if author not in authors:
             authors[author] = len(authors) + 1
             conn.execute("INSERT INTO authors VALUES(?,?,?)", (authors[author], author, author))
-        conn.execute("INSERT INTO books VALUES(?,?,?,?,?,?)",
-                     (bid, title, snum, author, "2020-01-01", "2019-05-05"))
+        rel = f"{author.replace(',', '')}/{title} ({bid})"
+        conn.execute("INSERT INTO books VALUES(?,?,?,?,?,?,?)",
+                     (bid, title, snum, author, "2020-01-01", "2019-05-05", rel))
         conn.execute("INSERT INTO books_authors_link VALUES(?,?)", (bid, authors[author]))
         if series:
             conn.execute("INSERT OR IGNORE INTO series VALUES(?,?)", (abs(hash(series)) % 100000, series))
@@ -60,11 +61,12 @@ def main():
                 shutil.copy2(src, dst)
                 conn.execute("INSERT INTO data(book,format,uncompressed_size,name) VALUES(?,?,?,?)",
                              (bid, fmt.upper(), dst.stat().st_size, title))
-            elif fmt == "txt":
+            else:
                 text = (f"{title}\n\nГлава 1. Кровля и её элементы.\n\n"
                         f"В этой главе описано устройство кровли, мембраны, воронки, "
                         f"примыкания и узлы. Автор {author} разбирает типовые дефекты, "
                         f"протечки и способы их устранения на плоских кровлях.\n") * 20
+                dst = folder / f"{title}.txt"
                 dst.write_text(text, encoding="utf-8")
                 conn.execute("INSERT INTO data(book,format,uncompressed_size,name) VALUES(?,?,?,?)",
                              (bid, "TXT", dst.stat().st_size, title))

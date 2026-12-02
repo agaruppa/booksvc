@@ -54,6 +54,11 @@ def cmd_index(args) -> int:
         roots.append(("calibre", cfg.paths.calibre_library))
     if not args.only or args.only == "extra":
         roots.append(("extra", cfg.paths.library_extra))
+    roots = [(src, r) for src, r in roots if r is not None]
+    if not roots:
+        print("не задана ни одна библиотека в конфиге: paths.calibre_library / paths.library_extra",
+              file=sys.stderr)
+        return 2
 
     total = 0
     for src, root in roots:
@@ -82,7 +87,7 @@ def cmd_search(args) -> int:
     res = searchmod.search(idb, " ".join(args.query), limit=args.limit)
     print(f"найдено: {res['total']} мс: {res.get('ms', 0)} ({res.get('order')})")
     for it in res["items"]:
-        print(f"  [{it['id']}] {it.get('title')} — {', '.join(it.get('authors') or [])}"
+        print(f"  [{it['id']}] {it.get('title')} — {it.get('authors') or '-'}"
               f" | {it.get('series') or '-'} | {it.get('formats') or '-'}")
     return 0
 
