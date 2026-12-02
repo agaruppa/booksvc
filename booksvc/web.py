@@ -665,7 +665,11 @@ def serve(cfg, host: str | None = None, port: int | None = None) -> None:
     logging.basicConfig(level=logging.INFO,
                         format="%(asctime)s %(levelname)s %(message)s")
     app = create_app(cfg)
-    host = host or (cfg.server.hosts[0] if cfg.server.hosts else "127.0.0.1")
+    hosts = [host] if host else list(cfg.server.hosts or ["127.0.0.1"])
+    hosts = [h for h in hosts if h]
+    if not hosts:
+        hosts = ["127.0.0.1"]
+    host = hosts[0]
     port = int(port or cfg.server.port)
     try:
         from waitress import serve as ws
@@ -677,9 +681,14 @@ def serve(cfg, host: str | None = None, port: int | None = None) -> None:
         # поэтому прокси на той же машине = адрес, на котором слушает сервис.
         trusted = os.environ.get("BOOKSVC_TRUSTED_PROXY") or (
             "127.0.0.1" if host in ("0.0.0.0", "127.0.0.1") else host)
-        ws(app, host=host, port=port, threads=8, ident="booksvc",
-           trusted_proxy=trusted, trusted_proxy_count=1,
-           trusted_proxy_headers={"x-forwarded-for", "x-forwarded-proto", "x-forwarded-host"},
-           clear_untrusted_proxy_headers=True)
+        listen = [f"{h}:{port}" for h in hosts]
+        bind = dict(app=app, threads=8, ident="booksvc",
+                    trusted_proxy=trusted, trusted_proxy_count=1,
+                    trusted_proxy_headers={"x-forwarded-for", "x-forwarded-proto", "x-forwarded-host"},
+                    clear_untrusted_proxy_headers=True)
+        if len(listen) > 1:
+            ws(listen=listen, **bind)
+            return
+        ws(host=host, port=port, **bind)
     except ImportError:
         app.run(host=host, port=port, threaded=True)
