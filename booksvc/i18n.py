@@ -241,12 +241,7 @@ def install(app, cfg) -> None:
         code = (request.form.get("lang") or request.args.get("lang") or "").strip()
         if code not in CODES:
             code = DEFAULT
-        try:
-            from .config import save_sections
-            save_sections(cfg, {"ui": {"language": code}})
-            cfg.ui.language = code
-        except Exception:
-            pass
+        # выбор языка — только cookie этого посетителя; язык по умолчанию задаётся в настройках
         resp = make_response(redirect(request.args.get("next") or "/"))
         resp.set_cookie(COOKIE, code, max_age=365 * 86400, samesite="Lax")
         return resp
