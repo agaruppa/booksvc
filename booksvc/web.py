@@ -76,7 +76,7 @@ main{max-width:1180px;margin:0 auto;padding:26px 20px 72px}
 form.q{display:flex;gap:10px;margin:18px 0 26px}
 .field{position:relative;flex:1}
 .field svg{position:absolute;left:15px;top:50%;transform:translateY(-50%);opacity:.45;width:17px;height:17px}
-input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=submit]):not([type=button]),select,textarea{
+input:where(:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=submit]):not([type=button])),select,textarea{
   width:100%;padding:12px 14px;border-radius:12px;border:1px solid var(--border);
   background:var(--surface);color:var(--fg);font:inherit;font-size:15px;
   transition:border-color .15s, box-shadow .15s;

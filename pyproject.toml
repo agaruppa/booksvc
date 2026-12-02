@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "booksvc"
-version = "1.0.6"
+version = "1.0.7"
 description = "Локальный книжный сервер: индексация библиотеки, полнотекстовый поиск, OPDS, конвертация и отправка книг по почте"
 readme = "README.md"
 requires-python = ">=3.11"
