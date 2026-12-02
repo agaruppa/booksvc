@@ -208,13 +208,21 @@ UNIT_END
 fi
 
 sleep 2
+# адрес для проверки берём из конфига: сервис может слушать не 127.0.0.1
+CHECK_HOST=$("$VENV_PY" -c 'import re,sys
+t=open(sys.argv[1],encoding="utf-8").read()
+m=re.search(r"(?ms)^\[server\].*?^hosts\s*=\s*\[([^\]]*)\]", t)
+hs=[h.strip().strip("\"'"'"'") for h in m.group(1).split(",")] if m else []
+hs=[h for h in hs if h]
+print(next((h for h in hs if h not in ("0.0.0.0", "127.0.0.1")), "127.0.0.1"))' "$CONFIG" 2>/dev/null || echo 127.0.0.1)
+[ -n "$CHECK_HOST" ] || CHECK_HOST=127.0.0.1
 set +e
-BODY=$(curl -fsS --max-time 5 "http://127.0.0.1:$PORT/health" 2>/dev/null)
+BODY=$(curl -fsS --max-time 5 "http://$CHECK_HOST:$PORT/health" 2>/dev/null)
 RC=$?
 set -e
 case "$BODY" in
     *\"service\":\ \"booksvc\"*|*booksvc*)
-        say "сервис отвечает: http://127.0.0.1:$PORT/  ($BODY)" ;;
+        say "сервис отвечает: http://$CHECK_HOST:$PORT/  ($BODY)" ;;
     *)
         printf 'сервис не ответил как booksvc (http rc=%s, тело: %s)\n' "$RC" "${BODY:-пусто}" >&2
         if [ "$OS" = "Darwin" ]; then
