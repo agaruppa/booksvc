@@ -1,6 +1,8 @@
 """Конфиг сервиса: один config.toml, профиль пользователя macOS."""
 from __future__ import annotations
 
+import copy
+import dataclasses
 import os
 import tomllib
 from dataclasses import dataclass, field
@@ -247,6 +249,30 @@ def dump_toml(raw: dict) -> str:
         else:
             top.append(f"{k} = {_toml_value(v)}")
     return "\n".join(top + ([""] if top and sections else []) + ["\n\n".join(sections)]) + "\n"
+
+
+def save_sections(cfg: "Config", sections: dict, top: dict | None = None) -> Path:
+    """Слить изменения в raw-словарь конфига, атомарно записать файл и обновить cfg.
+
+    sections: {"server": {"port": 8091}, "index": {...}} — значения уже приведены к типам.
+    top: изменения ключей верхнего уровня (calibre_library, library_extra, intake).
+    """
+    raw = copy.deepcopy(cfg.raw or {})
+    for name, values in (sections or {}).items():
+        cur = dict(raw.get(name, {}) or {})
+        cur.update(values or {})
+        raw[name] = cur
+    for k, v in (top or {}).items():
+        raw[k] = v
+    text = dump_toml(raw)
+    target = Path(cfg.paths.config) if cfg.paths.config else find_config()
+    tmp = target.with_suffix(target.suffix + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, target)
+    fresh = load(target)
+    for f in dataclasses.fields(Config):
+        setattr(cfg, f.name, getattr(fresh, f.name))
+    return target
 
 
 def save_smtp(cfg: "Config", values: dict) -> None:

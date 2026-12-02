@@ -1,13 +1,15 @@
 """Страницы настроек и почты: форма пишет в config.toml атомарно."""
 from __future__ import annotations
 
+import platform
+import re
 import time
 from pathlib import Path
 
 from flask import redirect, request, url_for
 
-from . import mail
-from .config import save_smtp
+from . import __version__, mail
+from .config import DEFAULT_FORMATS, save_sections, save_smtp
 
 PRESETS = {
     "custom": ("Свои настройки", "", 587, "starttls"),
@@ -179,6 +181,18 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
         rows = "".join(
             f'<option value="{k}"{" selected" if (sm.host == v[1] and sm.port == v[2]) or (k == "custom" and not sm.host) else ""}>{v[0]}</option>'
             for k, v in PRESETS.items())
+        def sel(name, cur, opts):
+            return "".join(
+                '<option value="%s"%s>%s</option>' % (k, " selected" if str(cur) == str(k) else "", t)
+                for k, t in opts)
+        fmt_checks = "".join(
+            '<label class="chip"><input type="checkbox" name="formats" value="%s"%s> %s</label>'
+            % (f, " checked" if f in [x.lower() for x in (cfg.index.formats or [])] else "", f.upper())
+            for f in DEFAULT_FORMATS)
+        emb_sel = sel("emb", "1" if cfg.embeddings.enabled else "0", [("1", "да"), ("0", "нет")])
+        ol_sel = sel("ol", "1" if cfg.network.openlibrary else "0", [("1", "включён"), ("0", "выключен")])
+        gb_sel = sel("gb", "1" if cfg.network.googlebooks else "0", [("1", "включён"), ("0", "выключен")])
+        auth_ph = "сохранён — оставьте пустым" if cfg.server.password else "без пароля"
         body = f"""
 <h1>Настройки</h1>
 {flash(msg, kind) if msg else ""}
@@ -218,14 +232,66 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
   </div>
 </form>
 <div class="card">
-  <h2 style="margin-top:0">Библиотека</h2>
-  <p class="small">Каталог: <span class="mono">{esc(str(cfg.paths.calibre_library or cfg.paths.state))}</span></p>
-  <p class="small">Индекс: <span class="mono">{esc(str(cfg.paths.db))}</span></p>
-  <p class="small">Обложки: <span class="mono">{esc(str(cfg.paths.covers))}</span></p>
-  <p class="dim small">Пути задаются в config.toml при установке — через веб их менять нельзя, чтобы не разошлись индекс и файлы.</p>
+  <h2 style="margin-top:0">Библиотека и индексация</h2>
+  <form method="post" action="/settings/core">
+  <div class="row">
+    <label class="f"><span>Основная библиотека</span><input name="calibre_library" value="{esc(str(cfg.paths.calibre_library or ''))}" placeholder="/Users/me/Calibre Library"></label>
+    <label class="f"><span>Дополнительная папка</span><input name="library_extra" value="{esc(str(cfg.paths.library_extra or ''))}" placeholder="необязательно"></label>
+  </div>
+  <label class="f"><span>Папки приёма новых книг (через запятую)</span><input name="intake" value="{esc(', '.join(str(x) for x in cfg.paths.intake))}" placeholder="/Users/me/Книги/Новое"></label>
+  <p class="dim small">Файлы не перемещаются — сервис читает их там, где они лежат. После смены путей запустите переиндексацию.</p>
+
+  <h2>Форматы</h2>
+  <div class="chips">{fmt_checks}</div>
+
+  <div class="row">
+    <label class="f"><span>Фрагмент, символов</span><input name="chunk_size" type="number" min="200" max="5000" value="{cfg.index.chunk_size}"></label>
+    <label class="f"><span>Перекрытие</span><input name="chunk_overlap" type="number" min="0" max="1000" value="{cfg.index.chunk_overlap}"></label>
+  </div>
+
+  <h2>Сервер</h2>
+  <div class="row">
+    <label class="f"><span>Адреса (через запятую)</span><input name="hosts" value="{esc(', '.join(cfg.server.hosts))}"></label>
+    <label class="f"><span>Порт</span><input name="port" type="number" min="1" max="65535" value="{cfg.server.port}"></label>
+  </div>
+  <div class="row">
+    <label class="f"><span>Basic Auth: логин</span><input name="auth_user" value="{esc(cfg.server.user)}" placeholder="пусто — без пароля"></label>
+    <label class="f"><span>Basic Auth: пароль</span><input name="auth_password" type="password" value="" placeholder="{auth_ph}" autocomplete="new-password"></label>
+  </div>
+
+  <h2>Семантический поиск</h2>
+  <div class="row">
+    <label class="f"><span>Включён</span><select name="emb_enabled">{emb_sel}</select></label>
+    <label class="f"><span>Модель</span><input name="emb_model" value="{esc(cfg.embeddings.model)}"></label>
+    <label class="f"><span>Пакет</span><input name="emb_batch" type="number" min="1" max="512" value="{cfg.embeddings.batch}"></label>
+  </div>
+  <label class="f"><span>Адрес сервера эмбеддингов</span><input name="emb_url" value="{esc(cfg.embeddings.url)}"></label>
+
+  <h2>Конвертация и кэш</h2>
+  <div class="row">
+    <label class="f"><span>Кэш, дней</span><input name="cache_ttl_days" type="number" min="0" max="365" value="{cfg.convert.cache_ttl_days}"></label>
+    <label class="f"><span>Предел кэша, МБ</span><input name="cache_max_mb" type="number" min="0" max="102400" value="{cfg.convert.cache_max_mb}"></label>
+    <label class="f"><span>Внешний конвертер</span><input name="ebook_convert" value="{esc(cfg.convert.ebook_convert or '')}" placeholder="необязательно"></label>
+  </div>
+
+  <h2>Метаданные из сети</h2>
+  <div class="row">
+    <label class="f"><span>Open Library</span><select name="net_openlibrary">{ol_sel}</select></label>
+    <label class="f"><span>Google Books</span><select name="net_googlebooks">{gb_sel}</select></label>
+    <label class="f"><span>Таймаут, сек</span><input name="net_timeout" type="number" min="1" max="120" value="{cfg.network.timeout}"></label>
+  </div>
+
+  <div class="actions">
+    <button class="btn primary" type="submit">Сохранить настройки</button>
+  </div>
+  <p class="dim small">Адреса и порт применяются после перезапуска службы. Остальное — сразу.</p>
+  </form>
 </div>
 <div class="card">
   <h2 style="margin-top:0">О сервисе</h2>
+  <p class="small">Версия {__version__} · Python {platform.python_version()}<br>
+  Состояние: <span class="mono">{esc(str(cfg.paths.state))}</span><br>
+  Индекс: <span class="mono">{esc(str(cfg.paths.db))}</span></p>
   <p class="small">Конвертация: fb2/epub → epub, kepub, html, txt, md, docx, pdf.<br>
   MOBI и AZW3 не поддерживаются без внешнего конвертера — формат закрытый.</p>
 </div>
@@ -256,6 +322,72 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
                 vals["user"] = vals["sender"]
         try:
             save_smtp(cfg, vals)
+        except Exception as e:  # noqa: BLE001
+            return settings_page(f"Не сохранено: {e}", "err")
+        return redirect(url_for("settings_get", msg="Настройки сохранены", kind="ok"))
+
+    @app.post("/settings/core")
+    def settings_core():
+        f = request.form
+
+        def split_list(name):
+            raw = (f.get(name) or "").replace("\r", "")
+            parts = re.split(r"[\n,;]", raw)
+            return [x.strip() for x in parts if x.strip()]
+
+        def as_int(name, default, lo=None, hi=None):
+            try:
+                v = int(str(f.get(name) or default).strip())
+            except ValueError:
+                v = default
+            if lo is not None:
+                v = max(lo, v)
+            if hi is not None:
+                v = min(hi, v)
+            return v
+
+        formats = [x.strip().lower() for x in f.getlist("formats") if x.strip()]
+        sec = {
+            "paths": {
+                "state": str(cfg.paths.state),
+                "calibre_library": (f.get("calibre_library") or "").strip(),
+                "library_extra": (f.get("library_extra") or "").strip(),
+                "intake": split_list("intake"),
+            },
+            "server": {
+                "hosts": split_list("hosts") or ["127.0.0.1"],
+                "port": as_int("port", 8095, 1, 65535),
+                "user": (f.get("auth_user") or "").strip(),
+            },
+            "index": {
+                "formats": formats or ["epub"],
+                "chunk_size": as_int("chunk_size", 1200, 200, 5000),
+                "chunk_overlap": as_int("chunk_overlap", 150, 0, 1000),
+            },
+            "embeddings": {
+                "enabled": (f.get("emb_enabled") or "0") == "1",
+                "model": (f.get("emb_model") or "").strip(),
+                "url": (f.get("emb_url") or "").strip(),
+                "batch": as_int("emb_batch", 16, 1, 512),
+            },
+            "convert": {
+                "cache_ttl_days": as_int("cache_ttl_days", 30, 0, 3650),
+                "cache_max_mb": as_int("cache_max_mb", 2048, 0, 102400),
+                "ebook_convert": (f.get("ebook_convert") or "").strip(),
+            },
+            "network": {
+                "openlibrary": (f.get("net_openlibrary") or "0") == "1",
+                "googlebooks": (f.get("net_googlebooks") or "0") == "1",
+                "timeout": as_int("net_timeout", 10, 1, 120),
+            },
+        }
+        pw = (f.get("auth_password") or "").strip()
+        if pw:
+            sec["server"]["password"] = pw
+        if not sec["server"]["user"]:
+            sec["server"]["password"] = ""
+        try:
+            save_sections(cfg, sec)
         except Exception as e:  # noqa: BLE001
             return settings_page(f"Не сохранено: {e}", "err")
         return redirect(url_for("settings_get", msg="Настройки сохранены", kind="ok"))
