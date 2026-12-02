@@ -32,6 +32,7 @@
  "{t0}: свободно {t1:.1f} ГиБ, нужно минимум {t2:.1f} ГиБ": "{t0} : {t1:.1f} GiB libres, {t2:.1f} GiB minimum requis",
  "{t0}: читается {t1}": "{t0} : lisible, {t1}",
  "· офлайн-страница:": "· page hors ligne :",
+ "Автоматически (по языку браузера)": "Automatique (langue du navigateur)",
  "Адрес и доступ": "Adresse et accès",
  "Адрес сервера эмбеддингов": "Adresse du serveur d'embeddings",
  "Адреса прослушивания": "Adresses d'écoute",

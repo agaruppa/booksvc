@@ -199,9 +199,9 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
         return f'<select name="{name}">{"".join(out)}</select>'
 
     def _select_lang(cur):
-        from .i18n import LANGUAGES, get_language
-        cur = cur or get_language()
-        out = []
+        from .i18n import LANGUAGES
+        cur = (cur or "").strip()
+        out = [f'<option value=""{" selected" if not cur else ""}>{tr("Автоматически (по языку браузера)")}</option>']
         for item in LANGUAGES:
             code, name = (item, item) if isinstance(item, str) else (item[0], item[1])
             out.append(f'<option value="{esc(code)}"{" selected" if code == cur else ""}>{esc(name)}</option>')
@@ -685,14 +685,18 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
             "per_page": _form_int("per_page", ui.per_page),
         }
         lang = (request.form.get("lang") or "").strip()
-        if lang:
-            app_ui["language"] = lang
+        from .i18n import CODES
+        if lang not in CODES:
+            lang = ""
+        app_ui["language"] = lang
         res = _save("app", {"ui": app_ui}, "Вид приложения сохранён")
-        if lang:
-            try:
+        try:
+            if lang:
                 res.set_cookie("lang", lang, max_age=365 * 86400, samesite="Lax")
-            except Exception:
-                pass
+            else:
+                res.delete_cookie("lang")
+        except Exception:
+            pass
         return res
 
     @app.post("/settings/convert")
