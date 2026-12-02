@@ -536,6 +536,8 @@ def serve(cfg, host: str | None = None, port: int | None = None) -> None:
         trusted = os.environ.get("BOOKSVC_TRUSTED_PROXY") or ",".join(
             dict.fromkeys(["127.0.0.1", *cfg.server.hosts]))
         ws(app, host=host, port=port, threads=8, ident="booksvc",
-           trusted_proxy=trusted, clear_untrusted_proxy_headers=True)
+           trusted_proxy=trusted, trusted_proxy_count=1,
+           trusted_proxy_headers={"x-forwarded-for", "x-forwarded-proto", "x-forwarded-host"},
+           clear_untrusted_proxy_headers=True)
     except ImportError:
         app.run(host=host, port=port, threaded=True)
