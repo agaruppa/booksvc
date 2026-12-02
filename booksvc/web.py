@@ -369,6 +369,13 @@ def create_app(cfg, conn: sqlite3.Connection | None = None) -> Flask:
         return hmac.new(cfg.server.password.encode(), cfg.server.user.encode(),
                         hashlib.sha256).hexdigest()
 
+    def _same(a: str, b: str) -> bool:
+        """Сравнение без падения на не-ASCII: compare_digest требует ASCII."""
+        try:
+            return hmac.compare_digest((a or "").encode("utf-8"), (b or "").encode("utf-8"))
+        except Exception:
+            return False
+
     def auth_ok() -> bool:
         if not cfg.server.user:
             return True
@@ -382,7 +389,7 @@ def create_app(cfg, conn: sqlite3.Connection | None = None) -> Flask:
             u, _, p = base64.b64decode(hdr[6:]).decode("utf-8", "replace").partition(":")
         except Exception:
             return False
-        return hmac.compare_digest(u, cfg.server.user) and hmac.compare_digest(p, cfg.server.password)
+        return _same(u, cfg.server.user) and _same(p, cfg.server.password)
 
     PUBLIC = ("/health", "/login", "/manifest.webmanifest", "/sw.js", "/offline")
 
@@ -414,7 +421,7 @@ def create_app(cfg, conn: sqlite3.Connection | None = None) -> Flask:
             nxt = request.form.get("next") or "/"
             if not nxt.startswith("/") or nxt.startswith("//"):
                 nxt = "/"
-            if hmac.compare_digest(u, cfg.server.user) and hmac.compare_digest(p, cfg.server.password):
+            if _same(u, cfg.server.user) and _same(p, cfg.server.password):
                 resp = redirect(nxt)
                 resp.set_cookie("bs_session", _session_token(), max_age=34560000,
                                 httponly=True, samesite="Lax",
