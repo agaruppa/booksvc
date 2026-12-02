@@ -241,9 +241,9 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
         body = f"""
 <div class="panel">
   <h2 style="margin-top:0">Где лежит библиотека</h2>
-  {_col("calibre_library", "Каталог Calibre (основной)", p.calibre_library, hint="Путь к папке с книгами; metadata.db используется один раз при миграции.", placeholder="/Users/me/Calibre Library")}
-  {_col("library_extra", "Дополнительный каталог", p.library_extra, hint="Любая папка с книгами — индексируется вторым корнем.")}
-  {_col("intake", "Папка приёма", p.intake, hint="Всё, что сюда положить, попадёт в очередь принятия.")}
+  {_col("calibre_library", "Каталог Calibre (основной)", p.calibre_library or "", hint="Путь к папке с книгами; metadata.db используется один раз при миграции.", placeholder="/Users/me/Calibre Library")}
+  {_col("library_extra", "Дополнительный каталог", p.library_extra or "", hint="Любая папка с книгами — индексируется вторым корнем.")}
+  {_col("intake", "Папка приёма", p.intake or "", hint="Всё, что сюда положить, попадёт в очередь принятия.")}
 </div>
 <div class="panel">
   <h2 style="margin-top:0">Что индексировать</h2>
@@ -312,7 +312,7 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
   <h2 style="margin-top:0">Название и вид</h2>
   {_row(_col("title", "Название приложения", ui.title),
         _col("short_name", "Короткое имя (под иконкой)", ui.short_name, width="180px"))}
-  {_row(f'<label class="field"><span>Акцентный цвет</span><input type="color" name="accent" value="{esc(ui.accent)}"></label>',
+  {_row(_col("accent", "Акцентный цвет (HEX)", ui.accent, placeholder="#c8452b", hint="Например #c8452b. Пусто — цвет по умолчанию."),
         f'<label class="field"><span>Тема</span>{_chip("theme", ui.theme, [("auto", "Как в системе"), ("light", "Светлая"), ("dark", "Тёмная")])}</label>',
         _col("per_page", "Книг на страницу", ui.per_page, typ="number"))}
 </div>
