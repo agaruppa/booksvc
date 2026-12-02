@@ -66,6 +66,8 @@ if [ ! -f "$CONFIG" ]; then
     say "создаю конфиг $CONFIG"
     mkdir -p "$(dirname "$CONFIG")"
     sed -e "s|^port = 8095|port = $PORT|" "$DIR/app/config.example.toml" > "$CONFIG"
+    # пути вида ~/.booksvc заменяем на абсолютные: под systemd/launchd свой HOME
+    sed -i -e "s|~/.booksvc|$HOME/.booksvc|g" "$CONFIG"
 elif [ "$PORT_SET" -eq 1 ]; then
     say "конфиг уже есть: $CONFIG, меняю порт на $PORT"
     cp "$CONFIG" "$CONFIG.bak-$(date +%Y%m%d%H%M%S)"
@@ -150,6 +152,7 @@ After=network.target
 
 [Service]
 Type=simple
+Environment=HOME=$HOME
 WorkingDirectory=$DIR/app
 ExecStart=$VENV_PY -m booksvc.cli -c $CONFIG serve
 Restart=always
@@ -171,6 +174,7 @@ After=network.target
 
 [Service]
 Type=simple
+Environment=HOME=$HOME
 WorkingDirectory=$DIR/app
 ExecStart=$VENV_PY -m booksvc.cli -c $CONFIG serve
 Restart=always
