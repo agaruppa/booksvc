@@ -127,6 +127,23 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent);
 .chip:hover{background:var(--surface-2)}
 .chip.acc{border-color:color-mix(in srgb,var(--accent) 40%,transparent);color:var(--accent)}
 
+/* tabs */
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 22px;padding:6px;border:1px solid var(--border);
+  border-radius:14px;background:var(--surface-2)}
+.tabs .tab{padding:9px 15px;border-radius:10px;font-size:14px;font-weight:500;color:var(--dim);
+  text-decoration:none;white-space:nowrap;transition:background .15s,color .15s}
+.tabs .tab:hover{background:var(--surface);color:var(--fg)}
+.tabs .tab.on{background:var(--surface);color:var(--fg);box-shadow:0 1px 3px rgba(0,0,0,.12);font-weight:600}
+@media(max-width:760px){
+  .tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+  .tabs::-webkit-scrollbar{display:none}
+  .tabs .tab{flex:0 0 auto}
+}
+.grid{width:100%;border-collapse:collapse;font-size:14px}
+.grid th,.grid td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--border);vertical-align:top}
+.grid th{font-weight:600;color:var(--dim);font-size:13px;text-transform:uppercase;letter-spacing:.03em}
+.grid tr:last-child td{border-bottom:none}
+
 /* book page */
 .book{display:grid;grid-template-columns:240px 1fr;gap:32px;align-items:start}
 .book .cover{border-radius:14px;overflow:hidden;box-shadow:var(--shadow);background:var(--surface-2);position:sticky;top:86px}
@@ -146,7 +163,15 @@ tr:last-child td{border-bottom:none}
 
 /* forms */
 .row{display:grid;grid-template-columns:1fr 1fr;gap:16px}
-label.f{display:block;margin-bottom:14px}
+label.f,label.field{display:block;margin-bottom:14px}
+label.field > span{display:block;font-size:13px;font-weight:600;margin-bottom:6px}
+label.field > small{display:block;margin-top:6px;line-height:1.35}
+label.field > input,label.field > select,label.field > textarea{width:100%}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px}
+.chips .chk{display:inline-flex;align-items:center;gap:7px;padding:6px 12px;border:1px solid var(--border);
+  border-radius:999px;font-size:13px;cursor:pointer;background:var(--surface);user-select:none}
+.chips .chk input{width:auto;margin:0}
+.chips .chk:hover{background:var(--surface-2)}
 .actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:6px}
 form + .panel,.panel + form{margin-top:22px}
 form + h2,.card + h2{margin-top:26px}
