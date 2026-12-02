@@ -19,6 +19,17 @@ FAIL = "fail"
 def _res(status: str, message: str, hint: str = "") -> dict:
     return {"status": status, "message": message, "hint": hint}
 
+def tr(template: str, **kw) -> str:
+    """Подстановка вида tr("порт {t0} занят", t0=8091).
+
+    В отличие от str.format не падает на посторонних фигурных скобках
+    и на отсутствующих ключах: неизвестный {tN} остаётся как есть.
+    """
+    out = template
+    for key, val in kw.items():
+        out = out.replace("{" + key + "}", str(val))
+    return out
+
 
 def check_python() -> dict:
     if sys.version_info < (3, 11):
