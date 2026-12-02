@@ -130,13 +130,12 @@ def index_root(
         dirs = dirs[:limit]
     prog.total_dirs = len(dirs)
 
-    start_from = ""
+    # Курсор по пути больше не используется: он пропускал новые книги, если
+    # их каталог оказывался «левее» последнего обработанного. Неизменённые
+    # каталоги и так отсеиваются по mtime/size внутри _index_dir, поэтому
+    # инкрементальный проход остаётся быстрым и ничего не теряет.
     if resume:
-        start_from = db.get_meta(conn, f"resume:{src}", "") or ""
-    if start_from:
-        dirs = [d for d in dirs if str(d) > start_from]
-        prog.done_dirs = prog.total_dirs - len(dirs)
-        log(f"[{src}] продолжаю после {start_from}")
+        db.set_meta(conn, f"resume:{src}", "")
 
     sizes = cfg.index.cover_sizes
     for n, d in enumerate(dirs, 1):
@@ -148,13 +147,11 @@ def index_root(
         prog.done_dirs += 1
         if n % BATCH == 0:
             conn.commit()
-            db.set_meta(conn, f"resume:{src}", str(d))
             log(f"[{src}] {prog.line()}")
         if limit and prog.done_dirs >= limit:
             break
     conn.commit()
-    if not start_from or prog.done_dirs >= prog.total_dirs:
-        db.set_meta(conn, f"resume:{src}", "")
+    db.set_meta(conn, f"resume:{src}", "")
     db.set_meta(conn, "last_index_at", time.strftime("%Y-%m-%d %H:%M:%S"))
     return prog
 
