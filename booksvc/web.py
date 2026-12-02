@@ -376,6 +376,15 @@ def create_app(cfg, conn: sqlite3.Connection | None = None) -> Flask:
         except Exception:
             return False
 
+    def _same_user(a: str, b: str) -> bool:
+        """Логин: без учёта регистра и крайних пробелов (мобильная клавиатура
+        ставит заглавную букву и пробел после автозамены)."""
+        return _same((a or "").strip().casefold(), (b or "").strip().casefold())
+
+    def _same_pass(a: str, b: str) -> bool:
+        """Пароль: регистр важен, лишние пробелы по краям — нет."""
+        return _same((a or "").strip(), (b or "").strip())
+
     def auth_ok() -> bool:
         if not cfg.server.user:
             return True
@@ -389,7 +398,7 @@ def create_app(cfg, conn: sqlite3.Connection | None = None) -> Flask:
             u, _, p = base64.b64decode(hdr[6:]).decode("utf-8", "replace").partition(":")
         except Exception:
             return False
-        return _same(u, cfg.server.user) and _same(p, cfg.server.password)
+        return _same_user(u, cfg.server.user) and _same_pass(p, cfg.server.password)
 
     PUBLIC = ("/health", "/login", "/manifest.webmanifest", "/sw.js", "/offline")
 
@@ -421,7 +430,7 @@ def create_app(cfg, conn: sqlite3.Connection | None = None) -> Flask:
             nxt = request.form.get("next") or "/"
             if not nxt.startswith("/") or nxt.startswith("//"):
                 nxt = "/"
-            if _same(u, cfg.server.user) and _same(p, cfg.server.password):
+            if _same_user(u, cfg.server.user) and _same_pass(p, cfg.server.password):
                 resp = redirect(nxt)
                 resp.set_cookie("bs_session", _session_token(), max_age=34560000,
                                 httponly=True, samesite="Lax",
