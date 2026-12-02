@@ -173,8 +173,9 @@ RestartSec=3
 WantedBy=multi-user.target
 UNIT_END
         systemctl daemon-reload
-        systemctl enable --now booksvc.service
-        say "systemd: booksvc.service запущен"
+        systemctl enable booksvc.service >/dev/null 2>&1
+        systemctl restart booksvc.service
+        say "systemd: booksvc.service перезапущен"
     else
         ADIR="$HOME/.config/systemd/user"
         mkdir -p "$ADIR"
@@ -195,8 +196,9 @@ RestartSec=3
 WantedBy=default.target
 UNIT_END
         systemctl --user daemon-reload
-        systemctl --user enable --now booksvc.service
-        say "systemd (user): booksvc.service запущен"
+        systemctl --user enable booksvc.service >/dev/null 2>&1
+        systemctl --user restart booksvc.service
+        say "systemd (user): booksvc.service перезапущен"
     fi
 fi
 
