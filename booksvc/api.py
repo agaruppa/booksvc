@@ -44,11 +44,17 @@ def _job_start(kind: str, fn) -> str:
 def create_blueprint(cfg, conn, retry_after=1.0) -> Blueprint:
     bp = Blueprint("api", __name__, url_prefix="/api")
     state = {"conn": conn}
+    local = threading.local()
 
     def dbc() -> sqlite3.Connection:
-        if state["conn"] is None:
-            state["conn"] = db.connect(cfg.paths.db)
-        return state["conn"]
+        # соединение на поток: sqlite3.Connection не потокобезопасен
+        if state["conn"] is not None:
+            return state["conn"]
+        c = getattr(local, "conn", None)
+        if c is None:
+            c = db.connect(cfg.paths.db)
+            local.conn = c
+        return c
 
     def limit_arg(default=20, cap=200) -> int:
         try:

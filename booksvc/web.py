@@ -13,6 +13,7 @@ import json
 import mimetypes
 import os
 import sqlite3
+import threading
 from pathlib import Path
 
 from . import i18n
@@ -454,13 +455,31 @@ def create_app(cfg, conn: sqlite3.Connection | None = None) -> Flask:
     app = Flask(__name__)
     # за обратным прокси (Caddy) — учитывать X-Forwarded-Proto/Host, иначе OPDS отдаёт http-ссылки
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+    # waitress обслуживает запросы в нескольких потоках, а объект sqlite3.Connection
+    # не потокобезопасен: одно общее соединение давало «bad parameter or other API
+    # misuse» и 500 на части запросов. Поэтому соединение своё для каждого потока.
     state = {"conn": conn}
+    local = threading.local()
     i18n.install(app, cfg)
 
     def dbc() -> sqlite3.Connection:
-        if state["conn"] is None:
-            state["conn"] = db.connect(cfg.paths.db)
-        return state["conn"]
+        if state["conn"] is not None:
+            return state["conn"]
+        c = getattr(local, "conn", None)
+        if c is None:
+            c = db.connect(cfg.paths.db)
+            local.conn = c
+        return c
+
+    @app.teardown_appcontext
+    def _close_thread_conn(exc):  # noqa: ARG001 - вызывается Flask после запроса
+        c = getattr(local, "conn", None)
+        if c is not None:
+            try:
+                c.close()
+            except Exception:
+                pass
+            local.conn = None
 
     try:
         _users.ensure_default_admin(dbc(), cfg.server.user, cfg.server.password)
