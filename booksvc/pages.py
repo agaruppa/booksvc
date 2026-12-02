@@ -148,7 +148,7 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
 
         limit = cfg.smtp.max_mb * 1048576
         if attach and attach.stat().st_size > limit:
-            link = f"http://{request.host}/download/{bid}"
+            link = f"{request.scheme}://{request.host}/download/{bid}"
             note = f"файл {attach.stat().st_size // 1048576} МБ больше лимита {cfg.smtp.max_mb} МБ — отправлена ссылка"
             attach = None
         else:

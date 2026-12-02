@@ -125,7 +125,8 @@ def create_blueprint(cfg, conn, check_auth) -> Blueprint:
 
     def base_url() -> str:
         # OPDS-клиент должен получать абсолютные ссылки; берём Host из запроса.
-        proto = request.headers.get("X-Forwarded-Proto", request.scheme)
+        # OPDS-клиент должен получать абсолютные ссылки; proto учитывает X-Forwarded-Proto (ProxyFix)
+        proto = request.scheme
         return f"{proto}://{request.host}".rstrip("/")
 
     @bp.get("/opds")
