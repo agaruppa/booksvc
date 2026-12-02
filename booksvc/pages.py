@@ -412,8 +412,10 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
   <h2 style="margin-top:0">Конвертация</h2>
   {_row(_col("cache_ttl_days", "Хранить результат, дней", cv.cache_ttl_days, typ="number"),
         _col("cache_max_mb", "Предел кэша, МБ", cv.cache_max_mb, typ="number"))}
-  {_col("ebook_convert", "Путь к ebook-convert", cv.ebook_convert or "", hint="Необязательно. Если программа есть, включится mobi/azw3; пусто — только встроенные форматы.")}
-  <p class="dim small">Без Calibre доступны: epub, kepub, html, txt, md, docx, pdf.</p>
+  <div class="note"><b>Встроенный, локальный, без интернета</b><br>
+  Книги конвертируются на этом же компьютере собственным кодом сервиса. Ничего никуда не отправляется, онлайн-сервисы и аккаунты не нужны.</div>
+  {_col("ebook_convert", "Путь к ebook-convert", cv.ebook_convert or "", hint="Необязательно. Сторонняя программа Calibre — только если нужны mobi/azw3. Пусто — работает встроенный конвертер.")}
+  <p class="dim small">Встроенно поддерживается: fb2, epub → epub, kepub, html, txt, md, docx, pdf. PDF получается с кириллицей (встроенный шрифт DejaVu, ISO A5).</p>
 </div>
 """
         return _form("/settings/convert", body)
