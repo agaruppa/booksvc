@@ -86,7 +86,7 @@ select{
   background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2'><path d='m6 9 6 6 6-6'/></svg>");
   background-repeat:no-repeat;background-position:right 12px center;background-size:16px;padding-right:38px;
 }
-input[type=search]{padding-left:42px}
+.field input[type=search]{padding-left:42px}
 input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent);box-shadow:var(--ring)}
 .btn{
   display:inline-flex;align-items:center;gap:8px;padding:11px 18px;border-radius:12px;
