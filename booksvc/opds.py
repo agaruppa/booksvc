@@ -133,7 +133,8 @@ def create_blueprint(cfg, conn, check_auth) -> Blueprint:
         b = base_url()
         total = conn.execute("SELECT COUNT(*) c FROM books").fetchone()["c"]
         ent = [
-            _nav_entry(b, "/opds/new", "Новые поступления", "Последние добавленные книги", 30),
+            _nav_entry(b, "/opds/new", "Новые поступления", "Последние добавленные книги",
+                       min(total, 30)),
             _nav_entry(b, "/opds/authors", "Авторы", "Все авторы"),
             _nav_entry(b, "/opds/series", "Серии", "Все серии"),
             _nav_entry(b, "/opds/genres", "Жанры", "Жанры и теги"),
