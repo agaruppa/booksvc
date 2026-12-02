@@ -25,7 +25,7 @@ from mcp.server.mcpserver import MCPServer
 
 URL = os.environ.get("BOOKSVC_URL", "http://127.0.0.1:8095").rstrip("/")
 USER = os.environ.get("BOOKSVC_USER", "")
-PASSWORD = os.environ.get("BOOKSVC_PASS", "")
+PASSWORD = os.environ.get("BOOKSVC_PASS") or os.environ.get("BOOKSVC_PASSWORD") or ""
 DL_DIR = Path(os.environ.get("BOOKSVC_DL", "/var/minis/shared/books"))
 
 server = MCPServer(
@@ -68,8 +68,16 @@ def _request(path: str, method: str = "GET", payload: dict | None = None,
 
 def _json(path: str, method: str = "GET", payload: dict | None = None,
           timeout: int = 120) -> dict:
-    raw, _ = _request(path, method, payload, timeout)
-    return json.loads(raw.decode("utf-8"))
+    try:
+        raw, _ = _request(path, method, payload, timeout)
+        return json.loads(raw.decode("utf-8"))
+    except Exception as exc:  # noqa: BLE001
+        try:
+            with open(os.environ.get("BOOKSVC_MCP_LOG", "/var/minis/workspace/booksvc_mcp.log"), "a") as fh:
+                fh.write(f"{method} {URL}{path} -> {type(exc).__name__}: {exc}\n")
+        except OSError:
+            pass
+        raise
 
 
 @server.tool(description="Полнотекстовый поиск по каталогу (название, автор, серия, аннотация, текст книг).")

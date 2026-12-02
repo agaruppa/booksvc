@@ -95,6 +95,23 @@ class Embeddings:
 
 
 @dataclass
+class SearchOpts:
+    limit: int = 30
+    fuzzy: bool = True
+    semantic: bool = False
+    min_chars: int = 2
+
+
+@dataclass
+class UiOpts:
+    title: str = "Книга онлайн"
+    short_name: str = "Книги"
+    accent: str = "#c8452b"
+    theme: str = "auto"          # auto | light | dark
+    per_page: int = 24
+
+
+@dataclass
 class Config:
     paths: Paths
     server: Server = field(default_factory=Server)
@@ -103,6 +120,8 @@ class Config:
     convert: ConvertOpts = field(default_factory=ConvertOpts)
     network: NetworkOpts = field(default_factory=NetworkOpts)
     embeddings: Embeddings = field(default_factory=Embeddings)
+    search: SearchOpts = field(default_factory=SearchOpts)
+    ui: UiOpts = field(default_factory=UiOpts)
     smtp: "Smtp" = field(default_factory=lambda: Smtp())
     raw: dict = field(default_factory=dict)
 
@@ -169,6 +188,8 @@ def load(path: Path | str | None = None, create_if_missing: bool = False) -> Con
     cv = raw.get("convert", {})
     nw = raw.get("network", {})
     em = raw.get("embeddings", {})
+    se = raw.get("search", {})
+    ui = raw.get("ui", {})
     sm = raw.get("smtp", {})
 
     return Config(
@@ -211,6 +232,19 @@ def load(path: Path | str | None = None, create_if_missing: bool = False) -> Con
             url=str(em.get("url", "http://127.0.0.1:8081/v1/embeddings")),
             model=str(em.get("model", "Qwen3-Embedding-0.6B")),
             batch=int(em.get("batch", 8)),
+        ),
+        search=SearchOpts(
+            limit=int(se.get("limit", 30)),
+            fuzzy=bool(se.get("fuzzy", True)),
+            semantic=bool(se.get("semantic", False)),
+            min_chars=int(se.get("min_chars", 2)),
+        ),
+        ui=UiOpts(
+            title=str(ui.get("title", "Книга онлайн") or "Книга онлайн"),
+            short_name=str(ui.get("short_name", "Книги") or "Книги"),
+            accent=str(ui.get("accent", "#c8452b") or "#c8452b"),
+            theme=str(ui.get("theme", "auto") or "auto"),
+            per_page=int(ui.get("per_page", 24)),
         ),
         smtp=Smtp(
             host=str(sm.get("host", "") or ""),

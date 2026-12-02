@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import base64
 import html
+import json
 import mimetypes
 import os
 import sqlite3
@@ -190,25 +191,110 @@ def _d(row) -> dict:
     return dict(row) if row is not None else {}
 
 
+_THEME_CSS = {
+    "light": ":root{--bg:#fbfbfd!important;--surface:#fff!important;--surface-2:#f5f5f7!important;"
+             "--border:rgba(0,0,0,.09)!important;--fg:#0b0b0f!important;--dim:#6e6e76!important}",
+    "dark": ":root{--bg:#0a0a0c!important;--surface:#141419!important;--surface-2:#1c1c23!important;"
+            "--border:rgba(255,255,255,.10)!important;--fg:#f4f4f7!important;--dim:#9a9aa5!important}",
+}
+
+
+_SW = r"""/* booksvc service worker v%(ver)s */
+const CACHE = 'booksvc-v%(ver)s';
+const SHELL = ['/offline', '/static/icons/icon-192.png', '/static/icons/apple-touch-icon.png'];
+
+self.addEventListener('install', (e) => {
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', (e) => {
+  e.waitUntil(
+    caches.keys().then((keys) => Promise.all(
+      keys.filter((k) => k.startsWith('booksvc-') && k !== CACHE).map((k) => caches.delete(k))
+    )).then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener('fetch', (e) => {
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin !== location.origin) return;
+  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/opds')) return;
+
+  if (req.mode === 'navigate') {
+    e.respondWith(
+      fetch(req).catch(() => caches.match('/offline').then((r) => r || new Response('offline', {status: 503})))
+    );
+    return;
+  }
+  if (url.pathname.startsWith('/static/')) {
+    e.respondWith(
+      caches.match(req).then((hit) => {
+        const net = fetch(req).then((res) => {
+          if (res && res.ok) caches.open(CACHE).then((c) => c.put(req, res.clone()));
+          return res;
+        }).catch(() => hit);
+        return hit || net;
+      })
+    );
+  }
+});
+"""
+
+
+def _ui(cfg):
+    return getattr(cfg, "ui", None) if cfg is not None else None
+
+
 def layout(title: str, body: str, active: str = "", cfg=None) -> str:
     nav = [("/", "Библиотека"), ("/search", "Поиск"), ("/mail", "Почта"), ("/settings", "Настройки")]
     links = "".join(
         f'<a class="{"on" if active == href else ""}" href="{href}">{name}</a>'
         for href, name in nav
     )
+    ui = _ui(cfg)
+    app_name = _esc(ui.title if ui else "Книга онлайн")
+    accent = (ui.accent if ui else "#0a84ff") or "#0a84ff"
+    theme = (ui.theme if ui else "auto") or "auto"
+    extra = ""
+    if ui:
+        extra += (f":root{{--accent:{accent};--accent-fg:#fff}}")
+    if theme in _THEME_CSS:
+        extra += _THEME_CSS[theme]
+    scheme = {"light": "light", "dark": "dark"}.get(theme, "light dark")
     return f"""<!doctype html>
 <html lang="ru"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="color-scheme" content="light dark">
+<meta name="color-scheme" content="{scheme}">
+<meta name="theme-color" content="{accent}">
+<meta name="application-name" content="{app_name}">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="{app_name}">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+<link rel="icon" href="/static/icons/favicon-32.png" sizes="32x32">
+<link rel="icon" href="/static/icons/icon-192.png" sizes="192x192">
 <title>{_esc(title)}</title>
 <style>{CSS}</style>
+<style>{extra}</style>
 </head><body>
 <header>
-  <a class="brand" href="/"><span class="dot"></span>Книга онлайн</a>
+  <a class="brand" href="/"><span class="dot"></span>{app_name}</a>
   <nav>{links}</nav>
 </header>
 <main>{body}</main>
+<script>
+if ('serviceWorker' in navigator) {{
+  window.addEventListener('load', function () {{
+    navigator.serviceWorker.register('/sw.js', {{scope: '/'}}).catch(function () {{}});
+  }});
+}}
+</script>
 </body></html>"""
 
 
@@ -266,6 +352,8 @@ def create_app(cfg, conn: sqlite3.Connection | None = None) -> Flask:
     def guard():
         if request.path == "/health":
             return None
+        if request.path in ("/manifest.webmanifest", "/sw.js", "/offline") or request.path.startswith("/static/"):
+            return None
         if not auth_ok():
             return Response("Требуется авторизация", 401,
                             {"WWW-Authenticate": 'Basic realm="booksvc"'})
@@ -308,6 +396,7 @@ def create_app(cfg, conn: sqlite3.Connection | None = None) -> Flask:
 
     @app.get("/search")
     def do_search():
+        pp = int(getattr(cfg.ui, "per_page", PAGE) or PAGE)
         q = (request.args.get("q") or "").strip()
         page = max(1, int(request.args.get("page") or 1))
         flt = {
@@ -317,15 +406,15 @@ def create_app(cfg, conn: sqlite3.Connection | None = None) -> Flask:
         }
         if not q:
             return redirect(url_for("index"))
-        res = search.search(dbc(), q, limit=PAGE, offset=(page - 1) * PAGE, **flt)
+        res = search.search(dbc(), q, limit=pp, offset=(page - 1) * pp, **flt)
         total = res.get("total", 0)
         nav = ""
-        if total > PAGE:
+        if total > pp:
             parts = []
             if page > 1:
                 parts.append(f'<a href="?q={quote(q)}&page={page-1}">← Назад</a>')
-            parts.append(f'<span class="dim small">{page} из {-(-total // PAGE)}</span>')
-            if page * PAGE < total:
+            parts.append(f'<span class="dim small">{page} из {-(-total // pp)}</span>')
+            if page * pp < total:
                 parts.append(f'<a href="?q={quote(q)}&page={page+1}">Дальше →</a>')
             nav = f'<nav class="pages">{"".join(parts)}</nav>'
         body = f"""
@@ -454,6 +543,58 @@ def create_app(cfg, conn: sqlite3.Connection | None = None) -> Flask:
             return {"ok": False, "service": "booksvc", "version": __version__,
                     "error": str(e)}, 500
         return {"ok": True, "service": "booksvc", "version": __version__, "books": n}
+
+    @app.get("/manifest.webmanifest")
+    def manifest():
+        ui = _ui(cfg)
+        name = (ui.title if ui else "Книга онлайн")
+        short = (ui.short_name if ui else "Книги")
+        accent = (ui.accent if ui else "#0a84ff")
+        body = {
+            "name": name,
+            "short_name": short,
+            "description": "Домашняя библиотека: поиск, чтение, отправка на читалку",
+            "start_url": "/",
+            "scope": "/",
+            "display": "standalone",
+            "display_override": ["standalone", "minimal-ui"],
+            "orientation": "any",
+            "background_color": "#0a0a0c",
+            "theme_color": accent,
+            "lang": "ru",
+            "dir": "ltr",
+            "categories": ["books", "education", "productivity"],
+            "icons": [
+                {"src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+                {"src": "/static/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+                {"src": "/static/icons/icon-maskable-512.png", "sizes": "512x512",
+                 "type": "image/png", "purpose": "maskable"},
+            ],
+            "shortcuts": [
+                {"name": "Поиск", "url": "/search"},
+                {"name": "Почта", "url": "/mail"},
+            ],
+        }
+        return Response(json.dumps(body, ensure_ascii=False), 200,
+                        {"Content-Type": "application/manifest+json; charset=utf-8",
+                         "Cache-Control": "public, max-age=3600"})
+
+    @app.get("/sw.js")
+    def service_worker():
+        from . import __version__
+        return Response(_SW % {"ver": __version__}, 200,
+                        {"Content-Type": "application/javascript; charset=utf-8",
+                         "Cache-Control": "no-cache",
+                         "Service-Worker-Allowed": "/"})
+
+    @app.get("/offline")
+    def offline():
+        body = f"""
+<div class="hero"><h1>Нет сети</h1>
+<p>Сервис недоступен. Проверьте, что телефон или компьютер в той же сети, что и библиотека.</p></div>
+<p><a class="btn ghost" href="/">Попробовать снова</a></p>
+"""
+        return layout("Нет сети", body, "", cfg)
 
     from .pages import register
     register(app, cfg, dbc, layout, _esc, _flash, book_row, PAGE)

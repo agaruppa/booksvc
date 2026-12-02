@@ -176,232 +176,398 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
 
     # ---------- настройки ----------
 
-    def settings_page(msg: str = "", kind: str = "ok"):
-        sm = cfg.smtp
-        rows = "".join(
-            f'<option value="{k}"{" selected" if (sm.host == v[1] and sm.port == v[2]) or (k == "custom" and not sm.host) else ""}>{v[0]}</option>'
-            for k, v in PRESETS.items())
-        def sel(name, cur, opts):
-            return "".join(
-                '<option value="%s"%s>%s</option>' % (k, " selected" if str(cur) == str(k) else "", t)
-                for k, t in opts)
-        fmt_checks = "".join(
-            '<label class="chip"><input type="checkbox" name="formats" value="%s"%s> %s</label>'
-            % (f, " checked" if f in [x.lower() for x in (cfg.index.formats or [])] else "", f.upper())
-            for f in DEFAULT_FORMATS)
-        emb_sel = sel("emb", "1" if cfg.embeddings.enabled else "0", [("1", "да"), ("0", "нет")])
-        ol_sel = sel("ol", "1" if cfg.network.openlibrary else "0", [("1", "включён"), ("0", "выключен")])
-        gb_sel = sel("gb", "1" if cfg.network.googlebooks else "0", [("1", "включён"), ("0", "выключен")])
-        auth_ph = "сохранён — оставьте пустым" if cfg.server.password else "без пароля"
+    # ---------- настройки ----------
+
+    TABS = [
+        ("library", "Библиотека"),
+        ("search", "Поиск"),
+        ("mail", "Почта"),
+        ("server", "Сервер"),
+        ("app", "Приложение"),
+        ("convert", "Конвертация"),
+        ("net", "Сеть"),
+        ("about", "О сервисе"),
+    ]
+
+    def _chip(name, cur, opts):
+        out = []
+        for value, label in opts:
+            on = " on" if str(cur) == str(value) else ""
+            out.append(f'<option value="{esc(str(value))}"{" selected" if on else ""}>{esc(label)}</option>')
+        return f'<select name="{name}">{"".join(out)}</select>'
+
+    def _tabs_html(active):
+        links = "".join(
+            f'<a class="tab{" on" if key == active else ""}" href="/settings?tab={key}">{esc(name)}</a>'
+            for key, name in TABS
+        )
+        return f'<div class="tabs">{links}</div>'
+
+    def _saved(tab, text="Сохранено"):
+        return redirect(f"/settings?tab={tab}&ok={text}")
+
+    def _bad(tab, text):
+        return redirect(f"/settings?tab={tab}&err={text}")
+
+    def _col(name, label, value, *, typ="text", hint="", placeholder="", width=""):
+        style = f' style="max-width:{width}"' if width else ""
+        return f"""<label class="field"><span>{esc(label)}</span>
+<input type="{typ}" name="{name}" value="{esc(str(value))}" placeholder="{esc(placeholder)}" autocomplete="off"{style}>
+{f'<small class="dim">{hint}</small>' if hint else ''}</label>"""
+
+    def _row(*items):
+        return f'<div class="cols">{"".join(items)}</div>'
+
+    def _form(action, body, submit="Сохранить"):
+        return f"""<form method="post" action="{action}">{body}
+<div class="actions"><button class="btn primary" type="submit">{esc(submit)}</button></div></form>"""
+
+    # ---- вкладки ----
+
+    def _tab_library(cfg):
+        p, idx = cfg.paths, cfg.index
+        fmts = "".join(
+            f'<label class="chk"><input type="checkbox" name="formats" value="{f}"'
+            f'{" checked" if f in idx.formats else ""}><span>{f}</span></label>'
+            for f in DEFAULT_FORMATS
+        )
         body = f"""
-<h1>Настройки</h1>
-{flash(msg, kind) if msg else ""}
-<form method="post" action="/settings">
-<div class="card">
-  <h2 style="margin-top:0">Почта (SMTP)</h2>
-  <p class="dim small">Отправка книг себе или другим. Пароли приложений: Gmail и Яндекс требуют именно пароль приложения, не пароль аккаунта.</p>
-  <label class="f"><span>Сервис</span><select name="preset" id="preset">{rows}</select></label>
-  <div class="row">
-    <label class="f"><span>Сервер</span><input name="host" value="{esc(sm.host)}" placeholder="smtp.gmail.com" autocomplete="off"></label>
-    <label class="f"><span>Порт</span><input name="port" type="number" value="{sm.port}" min="1" max="65535"></label>
-    <label class="f"><span>Шифрование</span><select name="mode">
-      <option value="starttls"{" selected" if sm.mode == "starttls" else ""}>STARTTLS (587)</option>
-      <option value="ssl"{" selected" if sm.mode == "ssl" else ""}>SSL/TLS (465)</option>
-    </select></label>
-  </div>
-  <div class="row">
-    <label class="f"><span>Логин</span><input name="user" value="{esc(sm.user)}" autocomplete="username"></label>
-    <label class="f"><span>Пароль приложения</span><input type="password" name="password" placeholder="{'сохранён' if sm.password else 'не задан'}" autocomplete="new-password"></label>
-  </div>
-  <div class="row">
-    <label class="f"><span>Адрес отправителя</span><input name="sender" value="{esc(sm.sender)}" placeholder="me@example.com"></label>
-    <label class="f"><span>Имя отправителя</span><input name="sender_name" value="{esc(sm.sender_name)}"></label>
-    <label class="f"><span>Лимит вложения, МБ</span><input name="max_mb" type="number" value="{sm.max_mb}" min="1" max="50"></label>
-  </div>
-  <div class="actions">
-    <button class="btn" type="submit">Сохранить</button>
-  </div>
+<div class="panel">
+  <h2 style="margin-top:0">Где лежит библиотека</h2>
+  {_col("calibre_library", "Каталог Calibre (основной)", p.calibre_library, hint="Путь к папке с книгами; metadata.db используется один раз при миграции.", placeholder="/Users/me/Calibre Library")}
+  {_col("library_extra", "Дополнительный каталог", p.library_extra, hint="Любая папка с книгами — индексируется вторым корнем.")}
+  {_col("intake", "Папка приёма", p.intake, hint="Всё, что сюда положить, попадёт в очередь принятия.")}
 </div>
-</form>
-<form method="post" action="/settings/test" class="card">
-  <h2 style="margin-top:0">Проверка почты</h2>
-  <p class="dim small">Отправляет короткое письмо с текущими настройками. Сначала сохраните их.</p>
-  <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
-    <label class="f" style="flex:1;min-width:220px"><span>Куда</span><input name="to" type="email" value="{esc(sm.sender or sm.user)}" required></label>
-    <button class="btn ghost" type="submit">Отправить тест</button>
-  </div>
-</form>
-<div class="card">
-  <h2 style="margin-top:0">Библиотека и индексация</h2>
-  <form method="post" action="/settings/core">
-  <div class="row">
-    <label class="f"><span>Основная библиотека</span><input name="calibre_library" value="{esc(str(cfg.paths.calibre_library or ''))}" placeholder="/Users/me/Calibre Library"></label>
-    <label class="f"><span>Дополнительная папка</span><input name="library_extra" value="{esc(str(cfg.paths.library_extra or ''))}" placeholder="необязательно"></label>
-  </div>
-  <label class="f"><span>Папки приёма новых книг (через запятую)</span><input name="intake" value="{esc(', '.join(str(x) for x in cfg.paths.intake))}" placeholder="/Users/me/Книги/Новое"></label>
-  <p class="dim small">Файлы не перемещаются — сервис читает их там, где они лежат. После смены путей запустите переиндексацию.</p>
-
-  <h2>Форматы</h2>
-  <div class="chips">{fmt_checks}</div>
-
-  <div class="row">
-    <label class="f"><span>Фрагмент, символов</span><input name="chunk_size" type="number" min="200" max="5000" value="{cfg.index.chunk_size}"></label>
-    <label class="f"><span>Перекрытие</span><input name="chunk_overlap" type="number" min="0" max="1000" value="{cfg.index.chunk_overlap}"></label>
-  </div>
-
-  <h2>Сервер</h2>
-  <div class="row">
-    <label class="f"><span>Адреса (через запятую)</span><input name="hosts" value="{esc(', '.join(cfg.server.hosts))}"></label>
-    <label class="f"><span>Порт</span><input name="port" type="number" min="1" max="65535" value="{cfg.server.port}"></label>
-  </div>
-  <div class="row">
-    <label class="f"><span>Basic Auth: логин</span><input name="auth_user" value="{esc(cfg.server.user)}" placeholder="пусто — без пароля"></label>
-    <label class="f"><span>Basic Auth: пароль</span><input name="auth_password" type="password" value="" placeholder="{auth_ph}" autocomplete="new-password"></label>
-  </div>
-
-  <h2>Семантический поиск</h2>
-  <div class="row">
-    <label class="f"><span>Включён</span><select name="emb_enabled">{emb_sel}</select></label>
-    <label class="f"><span>Модель</span><input name="emb_model" value="{esc(cfg.embeddings.model)}"></label>
-    <label class="f"><span>Пакет</span><input name="emb_batch" type="number" min="1" max="512" value="{cfg.embeddings.batch}"></label>
-  </div>
-  <label class="f"><span>Адрес сервера эмбеддингов</span><input name="emb_url" value="{esc(cfg.embeddings.url)}"></label>
-
-  <h2>Конвертация и кэш</h2>
-  <div class="row">
-    <label class="f"><span>Кэш, дней</span><input name="cache_ttl_days" type="number" min="0" max="365" value="{cfg.convert.cache_ttl_days}"></label>
-    <label class="f"><span>Предел кэша, МБ</span><input name="cache_max_mb" type="number" min="0" max="102400" value="{cfg.convert.cache_max_mb}"></label>
-    <label class="f"><span>Внешний конвертер</span><input name="ebook_convert" value="{esc(cfg.convert.ebook_convert or '')}" placeholder="необязательно"></label>
-  </div>
-
-  <h2>Метаданные из сети</h2>
-  <div class="row">
-    <label class="f"><span>Open Library</span><select name="net_openlibrary">{ol_sel}</select></label>
-    <label class="f"><span>Google Books</span><select name="net_googlebooks">{gb_sel}</select></label>
-    <label class="f"><span>Таймаут, сек</span><input name="net_timeout" type="number" min="1" max="120" value="{cfg.network.timeout}"></label>
-  </div>
-
-  <div class="actions">
-    <button class="btn primary" type="submit">Сохранить настройки</button>
-  </div>
-  <p class="dim small">Адреса и порт применяются после перезапуска службы. Остальное — сразу.</p>
-  </form>
+<div class="panel">
+  <h2 style="margin-top:0">Что индексировать</h2>
+  <div class="chips">{fmts}</div>
+  {_row(_col("chunk_size", "Размер куска, символов", idx.chunk_size, typ="number"),
+        _col("chunk_overlap", "Перекрытие, символов", idx.chunk_overlap, typ="number"))}
+  <p class="dim small">Мельче куски — точнее поиск, крупнее — быстрее индексация.</p>
 </div>
-<div class="card">
-  <h2 style="margin-top:0">О сервисе</h2>
-  <p class="small">Версия {__version__} · Python {platform.python_version()}<br>
-  Состояние: <span class="mono">{esc(str(cfg.paths.state))}</span><br>
-  Индекс: <span class="mono">{esc(str(cfg.paths.db))}</span></p>
-  <p class="small">Конвертация: fb2/epub → epub, kepub, html, txt, md, docx, pdf.<br>
-  MOBI и AZW3 не поддерживаются без внешнего конвертера — формат закрытый.</p>
+<div class="panel">
+  <h2 style="margin-top:0">Счётчики</h2>
+  <p class="dim small">Книг в базе: <b>{cfg_stats(cfg)}</b></p>
 </div>
 """
-        return layout("Настройки", body, "/settings", cfg)
+        return _form("/settings/library", body)
 
+    def cfg_stats(cfg):
+        try:
+            import sqlite3
+            conn = sqlite3.connect(cfg.paths.db)
+            n = conn.execute("SELECT COUNT(*) FROM books").fetchone()[0]
+            conn.close()
+            return n
+        except Exception:
+            return "?"
+
+    def _tab_search(cfg):
+        s, em = cfg.search, cfg.embeddings
+        body = f"""
+<div class="panel">
+  <h2 style="margin-top:0">Поиск</h2>
+  {_row(_col("limit", "Результатов на страницу", s.limit, typ="number"),
+        _col("min_chars", "Минимум символов в запросе", s.min_chars, typ="number"))}
+  <label class="field"><span>Словоформы</span>
+  {_chip("fuzzy", "1" if s.fuzzy else "0", [("1", "Включены — «мембрана» найдёт «мембраны»"), ("0", "Только точная форма")])}</label>
+</div>
+<div class="panel">
+  <h2 style="margin-top:0">Семантический поиск</h2>
+  <label class="field"><span>Режим</span>
+  {_chip("semantic", "1" if s.semantic else "0", [("0", "Выключен (только полнотекстовый)"), ("1", "Включён: FTS + эмбеддинги")])}</label>
+  {_col("embeddings_url", "Адрес сервера эмбеддингов", em.url, hint="OpenAI-совместимый /v1/embeddings, например http://127.0.0.1:11434/v1/embeddings", placeholder="http://…/v1/embeddings")}
+  {_row(_col("embeddings_model", "Модель", em.model),
+        _col("embeddings_batch", "Размер пакета", em.batch, typ="number"))}
+  <p class="dim small">Сервер эмбеддингов — отдельная программа (Ollama, llama.cpp, любой OpenAI-совместимый API). Сервис книг только обращается к нему по адресу.</p>
+</div>
+"""
+        return _form("/settings/search", body)
+
+    def _tab_server(cfg):
+        srv = cfg.server
+        body = f"""
+<div class="panel">
+  <h2 style="margin-top:0">Сеть</h2>
+  {_col("hosts", "Адреса прослушивания", ", ".join(srv.hosts), hint="0.0.0.0 — вся сеть, 127.0.0.1 — только этот компьютер. Несколько адресов через запятую.")}
+  {_row(_col("port", "Порт", srv.port, typ="number"),
+        _col("user", "Логин", srv.user, hint="Пусто — без пароля."))}
+  {_col("password", "Пароль", "", typ="password", hint="Оставьте пустым, чтобы не менять текущий.", placeholder="••••••")}
+  <p class="dim small">После смены адреса или порта нужен перезапуск службы.</p>
+</div>
+"""
+        return _form("/settings/server", body)
+
+    def _tab_app(cfg):
+        ui = cfg.ui
+        body = f"""
+<div class="panel">
+  <h2 style="margin-top:0">Название и вид</h2>
+  {_row(_col("title", "Название приложения", ui.title),
+        _col("short_name", "Короткое имя (под иконкой)", ui.short_name, width="180px"))}
+  {_row(f'<label class="field"><span>Акцентный цвет</span><input type="color" name="accent" value="{esc(ui.accent)}"></label>',
+        f'<label class="field"><span>Тема</span>{_chip("theme", ui.theme, [("auto", "Как в системе"), ("light", "Светлая"), ("dark", "Тёмная")])}</label>',
+        _col("per_page", "Книг на страницу", ui.per_page, typ="number"))}
+</div>
+<div class="panel">
+  <h2 style="margin-top:0">Установка на телефон</h2>
+  <p class="dim small">Приложение ставится прямо из браузера — без App Store и Google Play, работает в отдельном окне и открывается с домашнего экрана.</p>
+  <div class="cols">
+    <div class="note"><b>iPhone / iPad</b><br>Safari → «Поделиться» → <b>На экран «Домой»</b>.</div>
+    <div class="note"><b>Android</b><br>Chrome → меню ⋮ → <b>Установить приложение</b> (или «Добавить на главный экран»).</div>
+  </div>
+  <p class="dim small">Файл манифеста: <a href="/manifest.webmanifest" target="_blank">/manifest.webmanifest</a> · офлайн-страница: <a href="/offline">/offline</a></p>
+</div>
+"""
+        return _form("/settings/app", body)
+
+    def _tab_convert(cfg):
+        cv = cfg.convert
+        body = f"""
+<div class="panel">
+  <h2 style="margin-top:0">Конвертация</h2>
+  {_row(_col("cache_ttl_days", "Хранить результат, дней", cv.cache_ttl_days, typ="number"),
+        _col("cache_max_mb", "Предел кэша, МБ", cv.cache_max_mb, typ="number"))}
+  {_col("ebook_convert", "Путь к ebook-convert", cv.ebook_convert, hint="Необязательно. Если программа есть, включится mobi/azw3; пусто — только встроенные форматы.")}
+  <p class="dim small">Без Calibre доступны: epub, kepub, html, txt, md, docx, pdf.</p>
+</div>
+"""
+        return _form("/settings/convert", body)
+
+    def _tab_net(cfg):
+        n = cfg.network
+        body = f"""
+<div class="panel">
+  <h2 style="margin-top:0">Метаданные из сети</h2>
+  <label class="field"><span>Open Library</span>
+  {_chip("openlibrary", "1" if n.openlibrary else "0", [("1", "Включено"), ("0", "Выключено")])}</label>
+  <label class="field"><span>Google Books</span>
+  {_chip("googlebooks", "1" if n.googlebooks else "0", [("1", "Включено"), ("0", "Выключено")])}</label>
+  {_col("timeout", "Таймаут запроса, с", n.timeout, typ="number")}
+  <p class="dim small">Сеть нужна только для уточнения названий, авторов и обложек. Индексация работает и без неё.</p>
+</div>
+"""
+        return _form("/settings/net", body)
+
+    def _tab_mail(cfg):
+        sm = cfg.smtp
+        preset = "custom"
+        for key, (label, host, port, sec) in PRESETS.items():
+            if key != "plain" and sm.host == host and int(sm.port) == int(port):
+                preset = key
+        opts = "".join(
+            f'<option value="{k}"{" selected" if k == preset else ""}>{esc(v[0])}</option>'
+            for k, v in PRESETS.items()
+        )
+        body = f"""
+<div class="panel">
+  <h2 style="margin-top:0">Отправка книг на читалку</h2>
+  <label class="field"><span>Быстрая настройка</span><select name="preset" id="preset">{opts}</select></label>
+  {_row(_col("host", "SMTP-сервер", sm.host, placeholder="smtp.gmail.com"),
+        _col("port", "Порт", sm.port, typ="number"))}
+  <label class="field"><span>Защита</span>
+  {_chip("security", sm.mode, [("starttls", "STARTTLS (587)"), ("ssl", "SSL/TLS (465)"), ("plain", "Без шифрования")])}</label>
+  {_row(_col("user", "Логин (он же адрес)", sm.user, placeholder="me@example.com"),
+        _col("password", "Пароль приложения", "", typ="password", placeholder="••••••"))}
+  {_col("sender", "От кого", sm.sender, placeholder="оставьте пустым — как логин")}
+  <p class="dim small">Gmail и Яндекс требуют «пароль приложения», а не обычный пароль от аккаунта.</p>
+</div>
+"""
+        return _form("/settings/mail", body)
+
+    def _tab_about(cfg):
+        checks = ""
+        note = ""
+        try:
+            from . import doctor
+            res = doctor.run(cfg)
+            rows = "".join(
+                f'<tr><td>{esc(c.get("name", ""))}</td>'
+                f'<td>{"<b>ок</b>" if c.get("ok") else "нет"}</td>'
+                f'<td class="dim small">{esc(c.get("detail", ""))}</td></tr>'
+                for c in res.get("checks", [])
+            )
+            checks = f'<table class="grid"><tr><th>Проверка</th><th>Итог</th><th>Подробности</th></tr>{rows}</table>'
+            note = f'<p class="dim small">ok={res.get("ok", 0)} warn={res.get("warn", 0)} fail={res.get("fail", 0)}</p>'
+        except Exception as exc:  # noqa: BLE001
+            checks = f'<div class="note err">Проверка не запустилась: {esc(str(exc))}</div>'
+        body = f"""
+<div class="panel">
+  <h2 style="margin-top:0">О сервисе</h2>
+  <p class="dim small">Версия {__version__} · Python {esc(platform.python_version())} · {esc(platform.system())}</p>
+  <table class="grid">
+    <tr><th>Состояние</th><td><code>{esc(str(cfg.paths.state))}</code></td></tr>
+    <tr><th>База</th><td><code>{esc(str(cfg.paths.db))}</code></td></tr>
+    <tr><th>Конфиг</th><td><code>{esc(str(cfg.paths.config or ''))}</code></td></tr>
+    <tr><th>Журнал</th><td><code>{esc(str(cfg.paths.journal))}</code></td></tr>
+  </table>
+</div>
+<div class="panel">
+  <h2 style="margin-top:0">Самопроверка</h2>
+  {note}{checks}
+</div>
+"""
+        return body
+
+    def _render(tab, ok="", err=""):
+        builders = {
+            "library": _tab_library, "search": _tab_search, "mail": _tab_mail,
+            "server": _tab_server, "app": _tab_app, "convert": _tab_convert,
+            "net": _tab_net, "about": _tab_about,
+        }
+        if tab not in builders:
+            tab = "library"
+        msg = ""
+        if ok:
+            msg = f'<div class="note ok">{esc(ok)}</div>'
+        elif err:
+            msg = f'<div class="note err">{esc(err)}</div>'
+        body = f'<div class="hero"><h1>Настройки</h1></div>{_tabs_html(tab)}{msg}{builders[tab](cfg)}'
+        return layout("Настройки", body, "/settings", cfg)
     @app.get("/settings")
     def settings_get():
-        return settings_page(request.args.get("msg") or "", request.args.get("kind") or "ok")
+        return _render(
+            (request.args.get("tab") or "library").strip(),
+            ok=(request.args.get("ok") or "").strip(),
+            err=(request.args.get("err") or "").strip(),
+        )
 
-    @app.post("/settings")
-    def settings_post():
-        vals = {
-            "host": (request.form.get("host") or "").strip(),
-            "port": int(request.form.get("port") or 587),
-            "mode": (request.form.get("mode") or "starttls").strip(),
+    def _form_bool(name, default=True):
+        v = (request.form.get(name) or "").strip()
+        if not v:
+            return default
+        return v in ("1", "on", "true", "yes")
+
+    def _form_int(name, default):
+        try:
+            return int((request.form.get(name) or "").strip())
+        except ValueError:
+            return default
+
+    def _save(section_name, sections, ok_msg, top=None):
+        try:
+            save_sections(cfg, sections, top)
+        except Exception as exc:  # noqa: BLE001
+            return _bad(section_name, f"Не сохранено: {exc}")
+        return _saved(section_name, ok_msg)
+
+    @app.post("/settings/library")
+    def settings_library():
+        cal = (request.form.get("calibre_library") or "").strip()
+        extra = (request.form.get("library_extra") or "").strip()
+        intake_raw = (request.form.get("intake") or "").strip()
+        intake = [x.strip() for x in intake_raw.splitlines() if x.strip()]
+        fmts = request.form.getlist("formats") or list(cfg.index.formats)
+        paths = {"calibre_library": cal, "library_extra": extra, "intake": intake}
+        index = {
+            "formats": [f.lower().lstrip(".") for f in fmts],
+            "chunk_size": _form_int("chunk_size", cfg.index.chunk_size),
+            "chunk_overlap": _form_int("chunk_overlap", cfg.index.chunk_overlap),
+        }
+        return _save("library", {"paths": paths, "index": index}, "Пути и индексация сохранены")
+
+    @app.post("/settings/search")
+    def settings_search():
+        s, em = cfg.search, cfg.embeddings
+        search = {
+            "limit": _form_int("limit", s.limit),
+            "min_chars": _form_int("min_chars", s.min_chars),
+            "fuzzy": _form_bool("fuzzy", s.fuzzy),
+            "semantic": _form_bool("semantic", s.semantic),
+        }
+        emb = {
+            "enabled": _form_bool("embeddings_enabled", em.enabled),
+            "url": (request.form.get("embeddings_url") or em.url).strip(),
+            "model": (request.form.get("embeddings_model") or em.model).strip(),
+            "batch": _form_int("embeddings_batch", em.batch),
+        }
+        return _save("search", {"search": search, "embeddings": emb}, "Поиск сохранён")
+
+    @app.post("/settings/server")
+    def settings_server():
+        srv = cfg.server
+        hosts = [h.strip() for h in (request.form.get("hosts") or "").replace(";", ",").split(",") if h.strip()]
+        pwd = (request.form.get("password") or "").strip()
+        server = {
+            "hosts": hosts or srv.hosts,
+            "port": _form_int("port", srv.port),
             "user": (request.form.get("user") or "").strip(),
-            "password": (request.form.get("password") or "").strip(),
-            "sender": (request.form.get("sender") or "").strip(),
-            "sender_name": (request.form.get("sender_name") or "Книги").strip(),
-            "max_mb": int(request.form.get("max_mb") or 20),
         }
+        if pwd:
+            server["password"] = pwd
+        return _save("server", {"server": server},
+                     "Сервер сохранён — сменить адрес или порт можно только перезапуском службы")
+
+    @app.post("/settings/app")
+    def settings_app():
+        ui = cfg.ui
+        accent = (request.form.get("accent") or ui.accent).strip()
+        app_ui = {
+            "title": (request.form.get("title") or ui.title).strip(),
+            "short_name": (request.form.get("short_name") or ui.short_name).strip(),
+            "accent": accent if re.fullmatch(r"#[0-9a-fA-F]{6}", accent) else ui.accent,
+            "theme": (request.form.get("theme") or ui.theme).strip(),
+            "per_page": _form_int("per_page", ui.per_page),
+        }
+        return _save("app", {"ui": app_ui}, "Вид приложения сохранён")
+
+    @app.post("/settings/convert")
+    def settings_convert():
+        cv = cfg.convert
+        conv = {
+            "cache_ttl_days": _form_int("cache_ttl_days", cv.cache_ttl_days),
+            "cache_max_mb": _form_int("cache_max_mb", cv.cache_max_mb),
+            "ebook_convert": (request.form.get("ebook_convert") or "").strip(),
+        }
+        return _save("convert", {"convert": conv}, "Конвертация сохранена")
+
+    @app.post("/settings/net")
+    def settings_net():
+        nw = cfg.network
+        net = {
+            "openlibrary": _form_bool("openlibrary", nw.openlibrary),
+            "googlebooks": _form_bool("googlebooks", nw.googlebooks),
+            "timeout": _form_int("timeout", nw.timeout),
+        }
+        return _save("net", {"network": net}, "Сетевые источники сохранены")
+
+    @app.post("/settings/mail")
+    def settings_mail():
         preset = (request.form.get("preset") or "custom").strip()
+        host = (request.form.get("host") or "").strip()
+        port = _form_int("port", cfg.smtp.port)
+        mode = (request.form.get("security") or cfg.smtp.mode or "starttls").strip()
         if preset in PRESETS and preset != "custom":
-            _, h, p, m = PRESETS[preset]
-            vals.update(host=h, port=p, mode=m)
-            if not vals["user"]:
-                vals["user"] = vals["sender"]
-        try:
-            save_smtp(cfg, vals)
-        except Exception as e:  # noqa: BLE001
-            return settings_page(f"Не сохранено: {e}", "err")
-        return redirect(url_for("settings_get", msg="Настройки сохранены", kind="ok"))
-
-    @app.post("/settings/core")
-    def settings_core():
-        f = request.form
-
-        def split_list(name):
-            raw = (f.get(name) or "").replace("\r", "")
-            parts = re.split(r"[\n,;]", raw)
-            return [x.strip() for x in parts if x.strip()]
-
-        def as_int(name, default, lo=None, hi=None):
-            try:
-                v = int(str(f.get(name) or default).strip())
-            except ValueError:
-                v = default
-            if lo is not None:
-                v = max(lo, v)
-            if hi is not None:
-                v = min(hi, v)
-            return v
-
-        formats = [x.strip().lower() for x in f.getlist("formats") if x.strip()]
-        sec = {
-            "paths": {
-                "state": str(cfg.paths.state),
-                "calibre_library": (f.get("calibre_library") or "").strip(),
-                "library_extra": (f.get("library_extra") or "").strip(),
-                "intake": split_list("intake"),
-            },
-            "server": {
-                "hosts": split_list("hosts") or ["127.0.0.1"],
-                "port": as_int("port", 8095, 1, 65535),
-                "user": (f.get("auth_user") or "").strip(),
-            },
-            "index": {
-                "formats": formats or ["epub"],
-                "chunk_size": as_int("chunk_size", 1200, 200, 5000),
-                "chunk_overlap": as_int("chunk_overlap", 150, 0, 1000),
-            },
-            "embeddings": {
-                "enabled": (f.get("emb_enabled") or "0") == "1",
-                "model": (f.get("emb_model") or "").strip(),
-                "url": (f.get("emb_url") or "").strip(),
-                "batch": as_int("emb_batch", 16, 1, 512),
-            },
-            "convert": {
-                "cache_ttl_days": as_int("cache_ttl_days", 30, 0, 3650),
-                "cache_max_mb": as_int("cache_max_mb", 2048, 0, 102400),
-                "ebook_convert": (f.get("ebook_convert") or "").strip(),
-            },
-            "network": {
-                "openlibrary": (f.get("net_openlibrary") or "0") == "1",
-                "googlebooks": (f.get("net_googlebooks") or "0") == "1",
-                "timeout": as_int("net_timeout", 10, 1, 120),
-            },
+            _, host, port, mode = PRESETS[preset]
+        user = (request.form.get("user") or "").strip()
+        password = (request.form.get("password") or "").strip()
+        sender = (request.form.get("sender") or "").strip() or user
+        values = {
+            "host": host,
+            "port": port,
+            "mode": mode,
+            "user": user,
+            "sender": sender,
+            "sender_name": (request.form.get("sender_name") or cfg.smtp.sender_name).strip(),
+            "max_mb": _form_int("max_mb", cfg.smtp.max_mb),
         }
-        pw = (f.get("auth_password") or "").strip()
-        if pw:
-            sec["server"]["password"] = pw
-        if not sec["server"]["user"]:
-            sec["server"]["password"] = ""
+        if password:
+            values["password"] = password
         try:
-            save_sections(cfg, sec)
-        except Exception as e:  # noqa: BLE001
-            return settings_page(f"Не сохранено: {e}", "err")
-        return redirect(url_for("settings_get", msg="Настройки сохранены", kind="ok"))
+            save_smtp(cfg, values)
+        except Exception as exc:  # noqa: BLE001
+            return _bad("mail", f"Не сохранено: {exc}")
+        return _saved("mail", "Почта сохранена")
 
     @app.post("/settings/test")
     def settings_test():
         to = (request.form.get("to") or "").strip()
         if not cfg.smtp.configured:
-            return settings_page("SMTP не заполнен", "err")
-        ok, info = mail.send(cfg.smtp, to, "Проверка почты booksvc",
-                             body="Это тестовое письмо. Если вы его видите — отправка книг настроена.")
-        return settings_page(f"Письмо ушло на {to}" if ok else f"Ошибка: {info}",
-                             "ok" if ok else "err")
-
-
+            return _bad("mail", "SMTP не заполнен — сначала сохраните настройки почты")
+        res = mail.send(cfg.smtp, to, "Проверка почты booksvc",
+                        body="Это тестовое письмо. Если вы его видите — отправка книг настроена.")
+        if res.get("ok"):
+            return _saved("mail", f"Письмо ушло на {esc(to)}")
+        return _bad("mail", f"Ошибка: {esc(str(res.get('error') or 'неизвестно'))}")
 def layout_fallback(**kw):  # pragma: no cover - защита от опечаток
     return ""
