@@ -491,7 +491,7 @@ def create_app(cfg, conn: sqlite3.Connection | None = None) -> Flask:
         u = auth_user()
         return bool(u and u.get("role") == "admin")
 
-    PUBLIC = ("/health", "/login", "/manifest.webmanifest", "/sw.js", "/offline")
+    PUBLIC = ("/health", "/login", "/lang", "/manifest.webmanifest", "/sw.js", "/offline")
 
     ADMIN_ONLY = ("/settings", "/intake", "/api/browse", "/api/intake", "/mcp")
 
