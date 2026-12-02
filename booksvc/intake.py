@@ -82,11 +82,14 @@ def sha256_file(path: Path, chunk: int = 1 << 20) -> str:
     return h.hexdigest()
 
 
-def is_partial(path: Path, stable_seconds: int) -> tuple[bool, str]:
+def is_partial(path: Path, stable_seconds: int,
+               skip_suffixes: list[str] | None = None) -> tuple[bool, str]:
     name = path.name
     if name.startswith("."):
         return True, "скрытый файл"
-    if path.suffix.lower() in PARTIAL:
+    extra = {s.lower() if s.startswith(".") else "." + s.lower()
+             for s in (skip_suffixes or []) if s.strip()}
+    if path.suffix.lower() in PARTIAL or path.suffix.lower() in extra:
         return True, "незавершённое расширение"
     try:
         st = path.stat()
@@ -235,7 +238,8 @@ def scan(cfg, idb: sqlite3.Connection, jconn: sqlite3.Connection) -> dict:
                 p = Path(dirpath) / name
                 if p.suffix.lower().lstrip(".") not in cfg.index.formats:
                     continue
-                skip, why = is_partial(p, cfg.intake.stable_seconds)
+                skip, why = is_partial(p, cfg.intake.stable_seconds,
+                                       cfg.intake.skip_suffixes)
                 if skip:
                     if why not in ("незавершённое расширение", "скрытый файл"):
                         journal(jconn, "pending", str(p), None, None, p.stat().st_size if p.exists() else 0, why)

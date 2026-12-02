@@ -687,6 +687,31 @@ def create_app(cfg, conn: sqlite3.Connection | None = None) -> Flask:
 
     app.register_blueprint(opdsmod.create_blueprint(cfg, dbc(), check_auth))
     app.register_blueprint(apimod.create_blueprint(cfg, dbc()))
+
+    @app.post("/mcp")
+    def mcp_http():
+        """MCP поверх HTTP (JSON-RPC 2.0), один запрос — один вызов."""
+        if not auth_ok():
+            return Response("нужна авторизация", 401,
+                            {"WWW-Authenticate": 'Basic realm="booksvc"'})
+        from . import mcp as mcpmod
+        payload = request.get_json(force=True, silent=True)
+        if not isinstance(payload, dict):
+            return Response(json.dumps({"jsonrpc": "2.0", "id": None,
+                                        "error": {"code": -32700,
+                                                  "message": "нужен JSON-объект"}}),
+                            400, {"Content-Type": "application/json"})
+        mcpmod.configure(base=request.host_url,
+                         user=cfg.server.user or "", password=cfg.server.password or "")
+        try:
+            res = mcpmod.handle(payload)
+        finally:
+            mcpmod.reset()
+        if res is None:
+            return Response("", 202)
+        return Response(json.dumps(res, ensure_ascii=False),
+                        200, {"Content-Type": "application/json"})
+
     return app
 
 

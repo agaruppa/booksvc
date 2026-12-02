@@ -186,6 +186,7 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
         ("app", "Приложение"),
         ("convert", "Конвертация"),
         ("net", "Сеть"),
+        ("mcp", "MCP"),
         ("about", "О сервисе"),
     ]
 
@@ -242,15 +243,23 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
 <div class="panel">
   <h2 style="margin-top:0">Где лежит библиотека</h2>
   {_col("calibre_library", "Каталог Calibre (основной)", p.calibre_library or "", hint="Путь к папке с книгами; metadata.db используется один раз при миграции.", placeholder="/Users/me/Calibre Library")}
-  {_col("library_extra", "Дополнительный каталог", p.library_extra or "", hint="Любая папка с книгами — индексируется вторым корнем.")}
-  {_col("intake", "Папка приёма", p.intake or "", hint="Всё, что сюда положить, попадёт в очередь принятия.")}
+  {_col("library_extra", "Дополнительный каталог", p.library_extra or "", hint="Любая папка с книгами — индексируется вторым корнем. Пусто — ~/.booksvc/library-extra.")}
+  {_col("intake", "Папки приёма (по одной в строке)", list(p.intake or []), hint="Всё, что сюда положить, попадёт в очередь принятия.")}
 </div>
 <div class="panel">
   <h2 style="margin-top:0">Что индексировать</h2>
   <div class="chips">{fmts}</div>
   {_row(_col("chunk_size", "Размер куска, символов", idx.chunk_size, typ="number"),
         _col("chunk_overlap", "Перекрытие, символов", idx.chunk_overlap, typ="number"))}
+  {_col("cover_sizes", "Размеры обложек, px", ", ".join(f"{w}x{h}" for w, h in (idx.cover_sizes or [])), hint="Через запятую, формат ШИРИНАxВЫСОТА, например 400x600, 200x300.")}
   <p class="dim small">Мельче куски — точнее поиск, крупнее — быстрее индексация.</p>
+</div>
+<div class="panel">
+  <h2 style="margin-top:0">Приём новых книг</h2>
+  {_row(_col("stable_seconds", "Ждать неподвижности файла, с", cfg.intake.stable_seconds, typ="number"),
+        f'<label class="field"><span>Вложенные папки</span>{_chip("recurse", "1" if cfg.intake.recurse else "0", [("0", "Не обходить"), ("1", "Обходить")])}</label>')}
+  <p class="dim small">Пока файл копируется, сервис не трогает его, а ждёт, пока размер перестанет меняться.</p>
+  {_col("skip_suffixes", "Не принимать расширения", list(cfg.intake.skip_suffixes or []), hint="Через запятую. Служебные и нечитаемые форматы: .part, .tmp, .crdownload и подобные.")}
 </div>
 <div class="panel">
   <h2 style="margin-top:0">Счётчики</h2>
@@ -287,6 +296,7 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
   {_row(_col("embeddings_model", "Модель", em.model),
         _col("embeddings_batch", "Размер пакета", em.batch, typ="number"))}
   <p class="dim small">Сервер эмбеддингов — отдельная программа (Ollama, llama.cpp, любой OpenAI-совместимый API). Сервис книг только обращается к нему по адресу.</p>
+  <div class="actions"><button class="btn ghost" type="submit" formaction="/settings/emb/test">Проверить связь</button></div>
 </div>
 """
         return _form("/settings/search", body)
@@ -335,7 +345,7 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
   <h2 style="margin-top:0">Конвертация</h2>
   {_row(_col("cache_ttl_days", "Хранить результат, дней", cv.cache_ttl_days, typ="number"),
         _col("cache_max_mb", "Предел кэша, МБ", cv.cache_max_mb, typ="number"))}
-  {_col("ebook_convert", "Путь к ebook-convert", cv.ebook_convert, hint="Необязательно. Если программа есть, включится mobi/azw3; пусто — только встроенные форматы.")}
+  {_col("ebook_convert", "Путь к ebook-convert", cv.ebook_convert or "", hint="Необязательно. Если программа есть, включится mobi/azw3; пусто — только встроенные форматы.")}
   <p class="dim small">Без Calibre доступны: epub, kepub, html, txt, md, docx, pdf.</p>
 </div>
 """
@@ -377,13 +387,92 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
   {_row(_col("user", "Логин (он же адрес)", sm.user, placeholder="me@example.com"),
         _col("password", "Пароль приложения", "", typ="password", placeholder="••••••"))}
   {_col("sender", "От кого", sm.sender, placeholder="оставьте пустым — как логин")}
+  {_row(_col("sender_name", "Имя отправителя", sm.sender_name, placeholder="Книги"),
+        _col("max_mb", "Предел вложения, МБ", sm.max_mb, typ="number"),
+        _col("timeout", "Таймаут, с", sm.timeout, typ="number"))}
   <p class="dim small">Gmail и Яндекс требуют «пароль приложения», а не обычный пароль от аккаунта.</p>
+  <div class="actions"><button class="btn ghost" type="submit" formaction="/settings/test">Отправить проверочное письмо</button></div>
+  {_col("to", "Кому отправить проверку", sm.sender or sm.user, placeholder="me@example.com")}
 </div>
 """
         return _form("/settings/mail", body)
 
+    def _tab_mcp(cfg):
+        base = request.host_url.rstrip("/") if request else ""
+        auth_on = bool(cfg.server.user and cfg.server.password)
+        stdio = (
+            '{\n'
+            '  "mcpServers": {\n'
+            '    "booksvc": {\n'
+            '      "command": "%s",\n'
+            '      "args": ["-m", "booksvc.mcp"],\n'
+            '      "env": {"BOOKSVC_URL": "%s"%s}\n'
+            '    }\n'
+            '  }\n'
+            '}'
+        ) % (
+            cfg.paths.state and "python3" or "python3",
+            base,
+            (', "BOOKSVC_USER": "%s", "BOOKSVC_PASSWORD": "<пароль>"' % cfg.server.user)
+            if auth_on else "",
+        )
+        http_snip = (
+            '{\n'
+            '  "mcpServers": {\n'
+            '    "booksvc": {\n'
+            '      "type": "http",\n'
+            '      "url": "%s/mcp"%s\n'
+            '    }\n'
+            '  }\n'
+            '}'
+        ) % (base, (',\n      "headers": {"Authorization": "Basic <%s:пароль в base64>"}'
+                    % cfg.server.user) if auth_on else "")
+        tools = [
+            ("books_search", "полнотекстовый поиск"),
+            ("book_get", "карточка книги"),
+            ("books_recent", "новые поступления"),
+            ("books_without_meta", "книги без метаданных"),
+            ("books_stats", "статистика индекса"),
+            ("books_nodata", "пустые записи"),
+            ("books_journal", "журнал приёма"),
+            ("books_doctor", "самопроверка"),
+            ("books_reindex", "переиндексация"),
+            ("books_intake_scan", "скан папок приёма"),
+            ("books_jobs", "фоновые задачи"),
+        ]
+        rows = "".join(
+            f'<tr><td><code>{esc(n)}</code></td><td>{esc(d)}</td></tr>' for n, d in tools
+        )
+        body = f"""
+<div class="panel">
+  <h2>MCP-сервер</h2>
+  <p class="hint">Сервер встроен в сервис и не требует отдельных пакетов. Два способа подключения:</p>
+  <table class="tbl"><thead><tr><th>Способ</th><th>Как</th></tr></thead><tbody>
+    <tr><td>stdio</td><td>клиент сам запускает <code>python3 -m booksvc.mcp</code> на этой машине</td></tr>
+    <tr><td>HTTP</td><td>клиент шлёт JSON-RPC на <code>{esc(base)}/mcp</code></td></tr>
+  </tbody></table>
+  <p class="hint">Доступ: {"требуется Basic Auth (логин/пароль сервера)" if auth_on else "без пароля — включите Basic Auth во вкладке «Сервер», если сервис открыт в сеть"}</p>
+</div>
+
+<div class="panel">
+  <h2>stdio — Claude Desktop, Cline, Cursor</h2>
+  <pre class="code">{esc(stdio)}</pre>
+  <p class="hint">Путь к python укажите из venv сервиса: <code>{esc(cfg.paths.state)}/../venv/bin/python</code> — или тот, что выдаёт <code>python3 -V</code>.</p>
+</div>
+
+<div class="panel">
+  <h2>HTTP — удалённые клиенты</h2>
+  <pre class="code">{esc(http_snip)}</pre>
+</div>
+
+<div class="panel">
+  <h2>Что доступно</h2>
+  <table class="tbl"><thead><tr><th>Инструмент</th><th>Назначение</th></tr></thead><tbody>{rows}</tbody></table>
+</div>
+"""
+        return body
+
     def _tab_about(cfg):
-        checks = ""
         note = ""
         try:
             from . import doctor
@@ -420,7 +509,7 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
         builders = {
             "library": _tab_library, "search": _tab_search, "mail": _tab_mail,
             "server": _tab_server, "app": _tab_app, "convert": _tab_convert,
-            "net": _tab_net, "about": _tab_about,
+            "net": _tab_net, "mcp": _tab_mcp, "about": _tab_about,
         }
         if tab not in builders:
             tab = "library"
@@ -451,6 +540,32 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
         except ValueError:
             return default
 
+    def _form_list(name, default, cast=str):
+        raw = (request.form.get(name) or "").strip()
+        if not raw:
+            return list(default or [])
+        out = []
+        for part in re.split(r"[,;\s]+", raw):
+            part = part.strip()
+            if not part:
+                continue
+            try:
+                out.append(cast(part))
+            except (TypeError, ValueError):
+                continue
+        return out or list(default or [])
+
+    def _form_sizes(name, default):
+        raw = (request.form.get(name) or "").strip()
+        if not raw:
+            return list(default or [])
+        out = []
+        for part in re.split(r"[,;\s]+", raw):
+            m = re.fullmatch(r"(\d{1,4})\s*[xх*]\s*(\d{1,4})", part.strip().lower())
+            if m:
+                out.append((int(m.group(1)), int(m.group(2))))
+        return out or list(default or [])
+
     def _save(section_name, sections, ok_msg, top=None):
         try:
             save_sections(cfg, sections, top)
@@ -465,13 +580,21 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
         intake_raw = (request.form.get("intake") or "").strip()
         intake = [x.strip() for x in intake_raw.splitlines() if x.strip()]
         fmts = request.form.getlist("formats") or list(cfg.index.formats)
+        fmts = [x for chunk in fmts
+                for x in str(chunk).replace(";", ",").split(",") if x.strip()]
         paths = {"calibre_library": cal, "library_extra": extra, "intake": intake}
         index = {
             "formats": [f.lower().lstrip(".") for f in fmts],
             "chunk_size": _form_int("chunk_size", cfg.index.chunk_size),
             "chunk_overlap": _form_int("chunk_overlap", cfg.index.chunk_overlap),
+            "cover_sizes": _form_sizes("cover_sizes", cfg.index.cover_sizes),
         }
-        return _save("library", {"paths": paths, "index": index}, "Пути и индексация сохранены")
+        intake_opts = {
+            "stable_seconds": _form_int("stable_seconds", cfg.intake.stable_seconds),
+            "recurse": _form_bool("recurse", cfg.intake.recurse),
+            "skip_suffixes": _form_list("skip_suffixes", cfg.intake.skip_suffixes, str),
+        }
+        return _save("library", {"paths": paths, "index": index, "intake": intake_opts}, "Пути и индексация сохранены")
 
     @app.post("/settings/search")
     def settings_search():
@@ -489,6 +612,40 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
             "batch": _form_int("embeddings_batch", em.batch),
         }
         return _save("search", {"search": search, "embeddings": emb}, "Поиск сохранён")
+
+    @app.post("/settings/emb/test")
+    def settings_emb_test():
+        url = (request.form.get("embeddings_url") or cfg.embeddings.url).strip()
+        model = (request.form.get("embeddings_model") or cfg.embeddings.model).strip()
+        if not url:
+            return _bad("search", "Адрес сервера эмбеддингов пуст")
+        import json as _json
+        import time as _time
+        import urllib.error
+        import urllib.request
+
+        payload = _json.dumps({"model": model, "input": ["проверка связи"]}).encode()
+        req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"})
+        started = _time.time()
+        try:
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                data = _json.loads(resp.read().decode("utf-8", "replace"))
+        except urllib.error.HTTPError as exc:
+            detail = exc.read()[:300].decode("utf-8", "replace")
+            return _bad("search", f"Сервер ответил {exc.code}: {esc(detail)}")
+        except Exception as exc:  # noqa: BLE001
+            return _bad("search", f"Не достучался: {esc(str(exc))}")
+        vec = None
+        if isinstance(data, dict):
+            items = data.get("data")
+            if isinstance(items, list) and items:
+                vec = items[0].get("embedding") if isinstance(items[0], dict) else None
+            if vec is None and isinstance(data.get("embedding"), list):
+                vec = data["embedding"]
+        ms = int((_time.time() - started) * 1000)
+        if not isinstance(vec, list) or not vec:
+            return _bad("search", f"Ответ получен за {ms} мс, но вектора в нём нет")
+        return _saved("search", f"Связь есть: {ms} мс, вектор размерности {len(vec)}")
 
     @app.post("/settings/server")
     def settings_server():
@@ -538,8 +695,8 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
         }
         return _save("net", {"network": net}, "Сетевые источники сохранены")
 
-    @app.post("/settings/mail")
-    def settings_mail():
+    def _persist_mail():
+        """Сохраняет поля почты из формы; возвращает текст ошибки или None."""
         preset = (request.form.get("preset") or "custom").strip()
         host = (request.form.get("host") or "").strip()
         port = _form_int("port", cfg.smtp.port)
@@ -557,18 +714,29 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
             "sender": sender,
             "sender_name": (request.form.get("sender_name") or cfg.smtp.sender_name).strip(),
             "max_mb": _form_int("max_mb", cfg.smtp.max_mb),
+            "timeout": _form_int("timeout", cfg.smtp.timeout),
         }
         if password:
             values["password"] = password
         try:
             save_smtp(cfg, values)
         except Exception as exc:  # noqa: BLE001
-            return _bad("mail", f"Не сохранено: {exc}")
+            return f"Не сохранено: {exc}"
+        return None
+
+    @app.post("/settings/mail")
+    def settings_mail():
+        err = _persist_mail()
+        if err:
+            return _bad("mail", err)
         return _saved("mail", "Почта сохранена")
 
     @app.post("/settings/test")
     def settings_test():
         to = (request.form.get("to") or "").strip()
+        err = _persist_mail()
+        if err:
+            return _bad("mail", err)
         if not cfg.smtp.configured:
             return _bad("mail", "SMTP не заполнен — сначала сохраните настройки почты")
         res = mail.send(cfg.smtp, to, "Проверка почты booksvc",

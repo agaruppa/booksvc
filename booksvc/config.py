@@ -15,7 +15,17 @@ SKIP_SUFFIXES = [".part", ".crdownload", ".tmp", ".download", ".filepart", ".opd
 
 
 def _expand(p: str) -> Path:
-    return Path(os.path.expandvars(os.path.expanduser(p))).resolve()
+    return Path(os.path.expandvars(os.path.expanduser(str(p)))).resolve()
+
+
+def _expand_one(value, default=None):
+    """Список путей → каталог; один путь → каталог; пусто → default."""
+    if not value:
+        return default
+    if isinstance(value, (list, tuple)):
+        value = next((x for x in value if str(x).strip()), None)
+        return _expand(value) if value else default
+    return _expand(value)
 
 
 @dataclass
@@ -178,8 +188,8 @@ def load(path: Path | str | None = None, create_if_missing: bool = False) -> Con
             raw = tomllib.load(fh)
     pths = raw.get("paths", {})
     state = _expand(pths["state"]) if pths.get("state") else default_state_dir()
-    cal = pths.get("calibre_library")
-    extra = pths.get("library_extra")
+    cal = pths.get("calibre_library", raw.get("calibre_library"))
+    extra = pths.get("library_extra", raw.get("library_extra"))
     intake = pths.get("intake") or []
     if isinstance(intake, str):
         intake = [intake]
@@ -198,8 +208,8 @@ def load(path: Path | str | None = None, create_if_missing: bool = False) -> Con
         paths=Paths(
             state=state,
             config=p,
-            calibre_library=_expand(cal) if cal else None,
-            library_extra=_expand(extra) if extra else state / "library-extra",
+            calibre_library=_expand_one(cal),
+            library_extra=_expand_one(extra, state / "library-extra"),
             intake=[_expand(x) for x in intake],
         ),
         server=Server(
@@ -315,10 +325,11 @@ def save_smtp(cfg: "Config", values: dict) -> None:
     """Обновить секцию [smtp] в config.toml, не трогая остальные ключи."""
     raw = dict(cfg.raw or {})
     sm = dict(raw.get("smtp", {}) or {})
-    for k in ("host", "port", "mode", "user", "sender", "sender_name"):
+    for k in ("host", "port", "mode", "user", "sender", "sender_name", "timeout"):
         if k in values:
             sm[k] = values[k]
     sm["port"] = int(sm.get("port") or 587)
+    sm["timeout"] = int(values.get("timeout") or sm.get("timeout") or 45)
     sm["max_mb"] = int(values.get("max_mb") or sm.get("max_mb") or 20)
     if values.get("password"):
         # пароль не храним в файле, если он пришёл из переменной окружения
@@ -338,4 +349,5 @@ def save_smtp(cfg: "Config", values: dict) -> None:
         sender=str(sm.get("sender", "") or ""),
         sender_name=str(sm.get("sender_name", "Книги") or "Книги"),
         max_mb=int(sm.get("max_mb", 20)),
+        timeout=int(sm.get("timeout", 45) or 45),
     )
