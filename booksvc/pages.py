@@ -211,8 +211,15 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
 
     def _col(name, label, value, *, typ="text", hint="", placeholder="", width=""):
         style = f' style="max-width:{width}"' if width else ""
+        if isinstance(value, (list, tuple)):
+            field = (f'<textarea name="{name}" rows="{max(2, min(6, len(value) + 1))}" '
+                     f'placeholder="{esc(placeholder)}" autocomplete="off"{style}>'
+                     f'{esc("\n".join(str(v) for v in value))}</textarea>')
+        else:
+            field = (f'<input type="{typ}" name="{name}" value="{esc(str(value))}" '
+                     f'placeholder="{esc(placeholder)}" autocomplete="off"{style}>')
         return f"""<label class="field"><span>{esc(label)}</span>
-<input type="{typ}" name="{name}" value="{esc(str(value))}" placeholder="{esc(placeholder)}" autocomplete="off"{style}>
+{field}
 {f'<small class="dim">{hint}</small>' if hint else ''}</label>"""
 
     def _row(*items):
