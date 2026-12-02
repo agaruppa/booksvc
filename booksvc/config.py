@@ -128,6 +128,8 @@ class Config:
     def ensure_dirs(self) -> None:
         for d in (self.paths.state, self.paths.covers, self.paths.cache, self.paths.logs):
             d.mkdir(parents=True, exist_ok=True)
+        for d in self.paths.intake:
+            d.mkdir(parents=True, exist_ok=True)
 
 
 def default_state_dir() -> Path:

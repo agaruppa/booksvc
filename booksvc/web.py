@@ -135,9 +135,8 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent);
 .tabs .tab:hover{background:var(--surface);color:var(--fg)}
 .tabs .tab.on{background:var(--surface);color:var(--fg);box-shadow:0 1px 3px rgba(0,0,0,.12);font-weight:600}
 @media(max-width:760px){
-  .tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
-  .tabs::-webkit-scrollbar{display:none}
-  .tabs .tab{flex:0 0 auto}
+  .tabs{gap:4px;padding:5px}
+  .tabs .tab{padding:8px 12px;font-size:13.5px;flex:0 0 auto}
 }
 .grid{width:100%;border-collapse:collapse;font-size:14px}
 .grid th,.grid td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--border);vertical-align:top}

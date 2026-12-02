@@ -13,7 +13,7 @@ password = ""
 state = "~/.booksvc"                       # индекс, обложки, кеш, логи, журнал
 calibre_library = ""                       # папка с metadata.db и книгами (можно оставить пусто)
 library_extra = "~/.booksvc/library-extra" # корень для книг вне Calibre
-intake = []                                # папки-приёмники: сюда кладут новые файлы
+intake = ["~/.booksvc/inbox"]              # папки-приёмники: сюда кладут новые файлы
 
 [index]
 formats = ["fb2", "epub", "pdf", "mobi", "azw3", "djvu", "cbz", "cbr", "txt"]
