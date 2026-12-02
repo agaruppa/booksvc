@@ -280,7 +280,7 @@ def _ui(cfg):
 
 
 def layout(title: str, body: str, active: str = "", cfg=None) -> str:
-    nav = [("/", "Библиотека"), ("/search", "Поиск"), ("/mail", "Почта"), ("/settings", "Настройки")]
+    nav = [("/", tr("Библиотека")), ("/search", tr("Поиск")), ("/mail", tr("Почта")), ("/settings", tr("Настройки"))]
     links = "".join(
         f'<a class="{"on" if active == href else ""}" href="{href}">{name}</a>'
         for href, name in nav
@@ -311,7 +311,7 @@ def layout(title: str, body: str, active: str = "", cfg=None) -> str:
 <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
 <link rel="icon" href="/static/icons/favicon-32.png" sizes="32x32">
 <link rel="icon" href="/static/icons/icon-192.png" sizes="192x192">
-<title>{_esc(title)}</title>
+<title>{_esc(tr(title))}</title>
 <style>{CSS}</style>
 <style>{extra}</style>
 </head><body>

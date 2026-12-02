@@ -12,6 +12,7 @@ from urllib.parse import quote
 from flask import Blueprint, Response, request, url_for
 
 from . import db
+from .i18n import tr
 
 OPDS_NS = (
     'xmlns="http://www.w3.org/2005/Atom" '
@@ -134,14 +135,14 @@ def create_blueprint(cfg, conn, check_auth) -> Blueprint:
         b = base_url()
         total = conn.execute("SELECT COUNT(*) c FROM books").fetchone()["c"]
         ent = [
-            _nav_entry(b, "/opds/new", "Новые поступления", "Последние добавленные книги",
+            _nav_entry(b, "/opds/new", tr("Новые поступления"), tr("Последние добавленные книги"),
                        min(total, 30)),
-            _nav_entry(b, "/opds/authors", "Авторы", "Все авторы"),
-            _nav_entry(b, "/opds/series", "Серии", "Все серии"),
-            _nav_entry(b, "/opds/genres", "Жанры", "Жанры и теги"),
-            _nav_entry(b, "/opds/nodata", "Без метаданных", "Книги без названия/автора"),
+            _nav_entry(b, "/opds/authors", tr("Авторы"), tr("Все авторы"), None),
+            _nav_entry(b, "/opds/series", tr("Серии"), tr("Все серии"), None),
+            _nav_entry(b, "/opds/genres", tr("Жанры"), tr("Жанры и теги"), None),
+            _nav_entry(b, "/opds/nodata", tr("Без метаданных"), tr("Книги без названия/автора"), None),
         ]
-        body = _feed(b, "urn:booksvc:root", f"booksvc ({total} книг)", ent, NAV_TYPE, "/opds")
+        body = _feed(b, "urn:booksvc:root", tr("booksvc ({total} книг)", total=total), ent, NAV_TYPE, "/opds")
         return Response(body, mimetype=NAV_TYPE)
 
     @bp.get("/opds/new")
@@ -152,7 +153,7 @@ def create_blueprint(cfg, conn, check_auth) -> Blueprint:
             "FROM books ORDER BY id DESC LIMIT 30"
         ).fetchall()
         ent = [_entry_book(dict(r), db.files_of(conn, r["id"]), b) for r in rows]
-        body = _feed(b, "urn:booksvc:new", "Новые поступления", ent, ACQ_TYPE, "/opds/new")
+        body = _feed(b, "urn:booksvc:new", tr("Новые поступления"), ent, ACQ_TYPE, "/opds/new")
         return Response(body, mimetype=ACQ_TYPE)
 
     def _group_feed(field: str, title: str, path: str):
@@ -162,7 +163,7 @@ def create_blueprint(cfg, conn, check_auth) -> Blueprint:
             f"GROUP BY {field} ORDER BY {field} COLLATE NOCASE"
         ).fetchall()
         ent = [
-            _nav_entry(b, f"{path}/{quote(str(r['v']))}", str(r["v"]), f"книг: {r['c']}", r["c"])
+            _nav_entry(b, f"{path}/{quote(str(r['v']))}", str(r["v"]), tr("книг: {c}", c=r["c"]), r["c"])
             for r in rows
         ]
         body = _feed(b, f"urn:booksvc:{path}", title, ent, NAV_TYPE, path)
@@ -170,15 +171,15 @@ def create_blueprint(cfg, conn, check_auth) -> Blueprint:
 
     @bp.get("/opds/authors")
     def authors():
-        return _group_feed("authors", "Авторы", "/opds/authors")
+        return _group_feed("authors", tr("Авторы"), "/opds/authors")
 
     @bp.get("/opds/series")
     def series():
-        return _group_feed("series", "Серии", "/opds/series")
+        return _group_feed("series", tr("Серии"), "/opds/series")
 
     @bp.get("/opds/genres")
     def genres():
-        return _group_feed("genres", "Жанры", "/opds/genres")
+        return _group_feed("genres", tr("Жанры"), "/opds/genres")
 
     def _list_by(field: str, value: str, title: str, path: str, mime: str):
         b = base_url()
@@ -210,7 +211,7 @@ def create_blueprint(cfg, conn, check_auth) -> Blueprint:
             "WHERE title IS NULL OR title = '' OR authors IS NULL OR authors = '' LIMIT 100"
         ).fetchall()
         ent = [_entry_book(dict(r), db.files_of(conn, r["id"]), b) for r in rows]
-        body = _feed(b, "urn:booksvc:nodata", "Без метаданных", ent, ACQ_TYPE, "/opds/nodata")
+        body = _feed(b, "urn:booksvc:nodata", tr("Без метаданных"), ent, ACQ_TYPE, "/opds/nodata")
         return Response(body, mimetype=ACQ_TYPE)
 
     @bp.get("/opds/search")

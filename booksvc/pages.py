@@ -63,20 +63,20 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
                 sel_title = row["title"] or ""
         rows = journal_conn().execute(
             "SELECT * FROM mail ORDER BY id DESC LIMIT 50").fetchall()
-        tr = []
+        rows_html = []
         for r in rows:
             ts = time.strftime("%d.%m %H:%M", time.localtime(r["ts_epoch"])) if "ts_epoch" in r.keys() else (r["ts"] or "")[:16]
             state = ('<span class="tag ok">отправлено</span>' if r["ok"]
                      else f'<span class="tag err">{esc((r["error"] or "ошибка")[:70])}</span>')
             title = tr("книга #{i}", i=r["book_id"]) if r["book_id"] else (r["subject"] or tr("письмо"))
-            tr.append(f'<tr><td class="mono small">{esc(ts)}</td><td>{esc(title)}</td>'
+            rows_html.append(f'<tr><td class="mono small">{esc(ts)}</td><td>{esc(title)}</td>'
                       f'<td class="mono small">{esc(r["to_addr"] or "")}</td>'
                       f'<td class="mono small">{(r["fmt"] or "").upper()}</td><td>{state}</td></tr>')
         sm = cfg.smtp
         state_box = (
-            f'<div class="note ok">SMTP настроен: {esc(sm.host)}:{sm.port} · отправитель {esc(sm.sender or sm.user)}</div>'
+            f'<div class="note ok">{tr("SMTP настроен")}: {esc(sm.host)}:{sm.port} · {tr("отправитель")} {esc(sm.sender or sm.user)}</div>'
             if sm.configured else
-            '<div class="note">SMTP не настроен. Заполните данные на странице <a href="/settings">Настройки</a>.</div>'
+            f'<div class="note">{tr("SMTP не настроен.")} {tr("Заполните данные на странице")} <a href="/settings">{tr("Настройки")}</a>.</div>'
         )
         body = f"""
 <h1>Почта</h1>
@@ -112,7 +112,7 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
 <h2>Журнал</h2>
 <div class="card tight">
 <table class="t"><thead><tr><th>когда</th><th>книга</th><th>кому</th><th>фмт</th><th>состояние</th></tr></thead>
-<tbody>{''.join(tr) or '<tr><td colspan="5" class="dim small">пока пусто</td></tr>'}</tbody></table>
+<tbody>{''.join(rows_html) or '<tr><td colspan="5" class="dim small">пока пусто</td></tr>'}</tbody></table>
 </div>
 """
         return layout("Почта", body, "/mail", cfg)
