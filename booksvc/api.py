@@ -124,8 +124,15 @@ def create_blueprint(cfg, conn, retry_after=1.0) -> Blueprint:
             j = db.connect(cfg.paths.journal, readonly=True)
         except Exception as exc:  # noqa: BLE001 — журнал может ещё не существовать
             return jsonify({"error": f"journal unavailable: {exc}", "items": []}), 200
-        rows = j.execute(
-            "SELECT * FROM intake ORDER BY id DESC LIMIT ?", (limit_arg(50, 500),)).fetchall()
+        try:
+            rows = j.execute(
+                "SELECT * FROM intake_journal ORDER BY id DESC LIMIT ?",
+                (limit_arg(50, 500),),
+            ).fetchall()
+        except Exception as exc:  # noqa: BLE001 — база журнала может быть старой схемы
+            j.close()
+            return jsonify({"error": f"journal schema: {exc}", "items": []}), 200
+        j.close()
         return jsonify({"items": [dict(r) for r in rows]})
 
     @bp.post("/index")
@@ -166,8 +173,13 @@ def create_blueprint(cfg, conn, retry_after=1.0) -> Blueprint:
 
     @bp.get("/doctor")
     def api_doctor():
-        from .doctor import run_doctor
-        return jsonify(run_doctor(cfg, conn=dbc()))
+        from .doctor import run
+
+        try:
+            out = run(cfg)
+        except Exception as exc:  # noqa: BLE001
+            return jsonify({"ok": False, "error": str(exc), "checks": {}}), 200
+        return jsonify(out)
 
     return bp
 
