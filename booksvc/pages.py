@@ -10,6 +10,7 @@ from flask import redirect, request, url_for
 
 from . import __version__, mail
 from .config import DEFAULT_FORMATS, save_sections, save_smtp
+from .i18n import tr
 
 PRESETS = {
     "custom": ("Свои настройки", "", 587, "starttls"),
@@ -67,7 +68,7 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
             ts = time.strftime("%d.%m %H:%M", time.localtime(r["ts_epoch"])) if "ts_epoch" in r.keys() else (r["ts"] or "")[:16]
             state = ('<span class="tag ok">отправлено</span>' if r["ok"]
                      else f'<span class="tag err">{esc((r["error"] or "ошибка")[:70])}</span>')
-            title = f'книга #{r["book_id"]}' if r["book_id"] else (r["subject"] or "письмо")
+            title = tr("книга #{i}", i=r["book_id"]) if r["book_id"] else (r["subject"] or tr("письмо"))
             tr.append(f'<tr><td class="mono small">{esc(ts)}</td><td>{esc(title)}</td>'
                       f'<td class="mono small">{esc(r["to_addr"] or "")}</td>'
                       f'<td class="mono small">{(r["fmt"] or "").upper()}</td><td>{state}</td></tr>')
@@ -151,7 +152,7 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
         limit = cfg.smtp.max_mb * 1048576
         if attach and attach.stat().st_size > limit:
             link = f"{request.scheme}://{request.host}/download/{bid}"
-            note = f"файл {attach.stat().st_size // 1048576} МБ больше лимита {cfg.smtp.max_mb} МБ — отправлена ссылка"
+            note = tr("файл {a} МБ больше лимита {b} МБ — отправлена ссылка", a=attach.stat().st_size // 1048576, b=cfg.smtp.max_mb)
             attach = None
         else:
             note = ""

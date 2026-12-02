@@ -16,6 +16,7 @@ import sqlite3
 from pathlib import Path
 
 from . import i18n
+from .i18n import tr
 from urllib.parse import quote
 
 from flask import Flask, Response, abort, redirect, request, send_file, url_for
@@ -478,7 +479,7 @@ def create_app(cfg, conn: sqlite3.Connection | None = None) -> Flask:
         body = f"""
 <div class="hero">
   <h1>Библиотека</h1>
-  <p>{st['books']} книг · {st['with_cover']} с обложками · {_num(st['chunks'])} фрагментов текста</p>
+  <p>{tr('{n} книг · {c} с обложками · {f} фрагментов текста', n=st['books'], c=st['with_cover'], f=_num(st['chunks']))}</p>
 </div>
 <form class="q" action="/search" method="get">
   <div class="field">
@@ -523,7 +524,7 @@ def create_app(cfg, conn: sqlite3.Connection | None = None) -> Flask:
   </div>
   <button class="btn" type="submit">Найти</button>
 </form>
-<p class="dim small">По запросу «{_esc(q)}» найдено {total} книг</p>
+<p class="dim small">{tr('По запросу «{q}» найдено {n} книг', q=_esc(q), n=total)}</p>
 {_cards(res.get("items", []))}
 {nav}
 """
@@ -537,7 +538,7 @@ def create_app(cfg, conn: sqlite3.Connection | None = None) -> Flask:
         dl = []
         for f in files:
             p = Path(f["path"])
-            size = f"{f['size'] / 1048576:.1f} МБ" if f.get("size") else ""
+            size = tr("{s} МБ", s=f"{f['size'] / 1048576:.1f}") if f.get("size") else ""
             dl.append(
                 f'<a class="chip" href="/download/{f["id"]}">{f["fmt"].upper()}'
                 f'<span class="dim small">{size}</span></a>'
@@ -555,7 +556,7 @@ def create_app(cfg, conn: sqlite3.Connection | None = None) -> Flask:
                 meta_bits.append(f'<span class="chip">{label}: {_esc(v)}</span>')
         note = ""
         if not targets:
-            note = '<div class="note">Для этой книги нет формата, из которого я умею конвертировать. Доступно только скачивание.</div>'
+            note = '<div class="note">' + tr("Для этой книги нет формата, из которого я умею конвертировать. Доступно только скачивание.") + '</div>'
         body = f"""
 <div class="book">
   <div class="cover"><img src="{_cover_url(r)}" alt=""></div>

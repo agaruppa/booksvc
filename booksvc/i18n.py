@@ -110,6 +110,15 @@ def _(text: str) -> str:  # короткий псевдоним для шабл�
     return t(text)
 
 
+def tr(template: str, **kw) -> str:
+    """Перевести шаблон с подстановками: tr("{n} книг", n=9)."""
+    txt = t(template)
+    try:
+        return txt.format(**kw)
+    except Exception:
+        return template
+
+
 def label(code: str) -> str:
     return NATIVE.get(code, code)
 
