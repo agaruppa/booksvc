@@ -493,7 +493,7 @@ def create_app(cfg, conn: sqlite3.Connection | None = None) -> Flask:
 
     PUBLIC = ("/health", "/login", "/manifest.webmanifest", "/sw.js", "/offline")
 
-    ADMIN_ONLY = ("/settings", "/intake", "/api/browse", "/api/intake")
+    ADMIN_ONLY = ("/settings", "/intake", "/api/browse", "/api/intake", "/mcp")
 
     @app.before_request
     def guard():
@@ -520,6 +520,15 @@ def create_app(cfg, conn: sqlite3.Connection | None = None) -> Flask:
     def is_admin_only(path: str) -> bool:
         return any(path == a or path.startswith(a + "/") for a in ADMIN_ONLY)
 
+    _fails: dict[str, list[float]] = {}
+
+    def _throttled(ip: str) -> bool:
+        import time as _t
+        now = _t.time()
+        hits = [t for t in _fails.get(ip, []) if now - t < 600]
+        _fails[ip] = hits
+        return len(hits) >= 8
+
     @app.route("/login", methods=["GET", "POST"])
     def login():
         nxt = request.args.get("next") or "/"
@@ -528,7 +537,12 @@ def create_app(cfg, conn: sqlite3.Connection | None = None) -> Flask:
         if not _users.has_users(dbc()):
             return redirect(nxt)
         err = ""
+        ip = request.headers.get("X-Forwarded-For", request.remote_addr or "?").split(",")[0].strip()
         if request.method == "POST":
+            if _throttled(ip):
+                return layout("Слишком много попыток", '<section style="max-width:380px;margin:8vh auto 0">'
+                              '<h2 style="margin:0 0 8px">Слишком много попыток</h2>'
+                              '<p class="dim" style="margin:0">Повторите через 10 минут.</p></section>', "", cfg), 429
             u = request.form.get("user", "")
             p = request.form.get("password", "")
             nxt = request.form.get("next") or "/"
@@ -542,6 +556,7 @@ def create_app(cfg, conn: sqlite3.Connection | None = None) -> Flask:
                                 secure=request.headers.get("X-Forwarded-Proto", request.scheme) == "https")
                 return resp
             err = "Неверный логин или пароль."
+            _fails.setdefault(ip, []).append(__import__("time").time())
         body = f"""
 <section style="max-width:380px;margin:8vh auto 0">
   <h2 style="margin:0 0 4px">Вход в библиотеку</h2>
@@ -695,8 +710,9 @@ def create_app(cfg, conn: sqlite3.Connection | None = None) -> Flask:
 
     @app.get("/cover/<path:name>")
     def cover(name: str):
-        p = Path(cfg.paths.covers) / name
-        if not p.exists() or not p.is_file():
+        root = Path(cfg.paths.covers).resolve()
+        p = (root / name).resolve()
+        if root not in p.parents or not p.is_file():
             abort(404)
         return send_file(p, max_age=86400 * 7)
 
