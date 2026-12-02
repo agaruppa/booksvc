@@ -531,6 +531,10 @@ def serve(cfg, host: str | None = None, port: int | None = None) -> None:
 
         level = logging.INFO
         logging.getLogger("waitress").setLevel(level)
-        ws(app, host=host, port=port, threads=8, ident="booksvc")
+        # за обратным прокси waitress по умолчанию вырезает X-Forwarded-*;
+        # доверяем заголовкам только от локального прокси (Caddy), иначе Scheme остаётся http
+        trusted = os.environ.get("BOOKSVC_TRUSTED_PROXY", "127.0.0.1")
+        ws(app, host=host, port=port, threads=8, ident="booksvc",
+           trusted_proxy=trusted, clear_untrusted_proxy_headers=True)
     except ImportError:
         app.run(host=host, port=port, threaded=True)
