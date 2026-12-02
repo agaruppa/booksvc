@@ -1,0 +1,37 @@
+# Временные файлы
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+
+# Состояние и данные — никогда в репозиторий
+.booksvc/
+*.db
+*.db-wal
+*.db-shm
+state/
+covers/
+cache/
+logs/
+
+# Конфиг с паролями: в репозитории только config.example.toml
+config.toml
+*.local.toml
+
+# Библиотеки книг и материалы проб
+library/
+probe/
+*.epub
+*.fb2
+*.mobi
+*.azw3
+
+# Редакторы и ОС
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp

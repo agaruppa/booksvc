@@ -1,0 +1,481 @@
+"""Веб-морда: серверный HTML без JS-сборки и без CDN.
+
+Дизайн: светлая и тёмная тема по prefers-color-scheme, системный шрифт,
+мягкие поверхности, скругления 16px, аккуратные состояния наведения.
+"""
+from __future__ import annotations
+
+import base64
+import html
+import mimetypes
+import os
+import sqlite3
+from pathlib import Path
+from urllib.parse import quote
+
+from flask import Flask, Response, abort, redirect, request, send_file, url_for
+
+from . import convert, db, mail, search
+from .config import save_smtp
+
+PAGE = 40
+
+CSS = """
+*,*::before,*::after{box-sizing:border-box}
+:root{
+  --bg:#fbfbfd; --surface:#ffffff; --surface-2:#f5f5f7; --border:rgba(0,0,0,.09);
+  --fg:#0b0b0f; --dim:#6e6e76; --accent:#0a84ff; --accent-fg:#fff;
+  --ok:#30a46c; --err:#e5484d; --radius:16px;
+  --shadow:0 1px 2px rgba(0,0,0,.05), 0 8px 24px -12px rgba(0,0,0,.16);
+  --ring:0 0 0 4px rgba(10,132,255,.18);
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#0a0a0c; --surface:#141419; --surface-2:#1c1c23; --border:rgba(255,255,255,.10);
+    --fg:#f4f4f7; --dim:#9a9aa5; --accent:#0a84ff; --accent-fg:#fff;
+    --ok:#3dd68c; --err:#ff6369;
+    --shadow:0 1px 2px rgba(0,0,0,.4), 0 12px 32px -16px rgba(0,0,0,.7);
+    --ring:0 0 0 4px rgba(10,132,255,.25);
+  }
+}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0;background:var(--bg);color:var(--fg);
+  font:15px/1.55 -apple-system,BlinkMacSystemFont,"SF Pro Text","Inter","Segoe UI",system-ui,sans-serif;
+  -webkit-font-smoothing:antialiased;
+}
+a{color:inherit}
+h1{font-size:26px;line-height:1.2;letter-spacing:-.02em;margin:0 0 4px}
+h2{font-size:17px;letter-spacing:-.01em;margin:0 0 12px}
+.mono{font-variant-numeric:tabular-nums}
+
+/* header */
+header{
+  position:sticky;top:0;z-index:20;display:flex;gap:10px;align-items:center;
+  padding:10px max(20px,calc((100vw - 1180px)/2));
+  background:color-mix(in srgb,var(--bg) 78%,transparent);
+  backdrop-filter:saturate(180%) blur(16px);-webkit-backdrop-filter:saturate(180%) blur(16px);
+  border-bottom:1px solid var(--border);
+}
+.brand{font-weight:650;letter-spacing:-.02em;text-decoration:none;font-size:16px;display:flex;gap:8px;align-items:center;white-space:nowrap;flex:0 0 auto}
+.brand .dot{width:9px;height:9px;border-radius:3px;background:var(--accent);box-shadow:0 0 12px var(--accent);flex:0 0 auto}
+header nav{display:flex;gap:2px;margin-left:auto;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+header nav::-webkit-scrollbar{display:none}
+header nav a{
+  text-decoration:none;color:var(--dim);padding:7px 12px;border-radius:10px;font-size:14px;font-weight:500;
+  white-space:nowrap;flex:0 0 auto;transition:color .15s,background .15s;
+}
+header nav a:hover{color:var(--fg);background:var(--surface-2)}
+header nav a.on{color:var(--fg);background:var(--surface-2)}
+
+main{max-width:1180px;margin:0 auto;padding:26px 20px 72px}
+
+/* hero / search */
+.hero{padding:22px 0 26px}
+.hero p{margin:0;color:var(--dim)}
+form.q{display:flex;gap:10px;margin:18px 0 26px}
+.field{position:relative;flex:1}
+.field svg{position:absolute;left:15px;top:50%;transform:translateY(-50%);opacity:.45;width:17px;height:17px}
+input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=submit]):not([type=button]),select,textarea{
+  width:100%;padding:12px 14px;border-radius:12px;border:1px solid var(--border);
+  background:var(--surface);color:var(--fg);font:inherit;font-size:15px;
+  transition:border-color .15s, box-shadow .15s;
+  appearance:none;-webkit-appearance:none;
+}
+select{
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2'><path d='m6 9 6 6 6-6'/></svg>");
+  background-repeat:no-repeat;background-position:right 12px center;background-size:16px;padding-right:38px;
+}
+input[type=search]{padding-left:42px}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent);box-shadow:var(--ring)}
+.btn{
+  display:inline-flex;align-items:center;gap:8px;padding:11px 18px;border-radius:12px;
+  border:1px solid transparent;background:var(--accent);color:var(--accent-fg);
+  font:inherit;font-weight:600;font-size:14.5px;cursor:pointer;text-decoration:none;
+  transition:filter .15s,transform .06s,background .15s;
+}
+.btn:hover{filter:brightness(1.08)}
+.btn:active{transform:scale(.985)}
+.btn.ghost{background:var(--surface);color:var(--fg);border-color:var(--border)}
+.btn.ghost:hover{background:var(--surface-2);filter:none}
+.btn.sm{padding:8px 13px;font-size:13.5px;border-radius:10px}
+
+/* grid */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:22px 18px}
+.card{text-decoration:none;color:inherit;display:flex;flex-direction:column;gap:9px;transition:transform .18s ease}
+.card:hover{transform:translateY(-3px)}
+.card .shade{
+  border-radius:12px;overflow:hidden;background:var(--surface-2);
+  box-shadow:var(--shadow);aspect-ratio:2/3;
+}
+.card img{width:100%;height:100%;object-fit:cover;display:block}
+.card .t{font-size:13.5px;line-height:1.35;font-weight:560;letter-spacing:-.01em;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.card .a{color:var(--dim);font-size:12.5px;margin-top:3px;
+  display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
+
+/* panels */
+.panel{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:22px;box-shadow:var(--shadow)}
+.panel + .panel{margin-top:18px}
+.dim{color:var(--dim)}
+.small{font-size:13px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border:1px solid var(--border);
+  border-radius:999px;font-size:13px;text-decoration:none;background:var(--surface);color:var(--fg)}
+.chip:hover{background:var(--surface-2)}
+.chip.acc{border-color:color-mix(in srgb,var(--accent) 40%,transparent);color:var(--accent)}
+
+/* book page */
+.book{display:grid;grid-template-columns:240px 1fr;gap:32px;align-items:start}
+.book .cover{border-radius:14px;overflow:hidden;box-shadow:var(--shadow);background:var(--surface-2);position:sticky;top:86px}
+.book .cover img{width:100%;display:block}
+.book h1{margin-bottom:6px}
+.btns{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0 6px}
+
+/* tables */
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th{text-align:left;font-weight:600;color:var(--dim);font-size:12px;text-transform:uppercase;
+   letter-spacing:.04em;padding:8px 10px;border-bottom:1px solid var(--border)}
+td{padding:10px;border-bottom:1px solid var(--border);vertical-align:top}
+tr:last-child td{border-bottom:none}
+.tag{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600}
+.tag.ok{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
+.tag.err{background:color-mix(in srgb,var(--err) 16%,transparent);color:var(--err)}
+
+/* forms */
+.row{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+label.f{display:block;margin-bottom:14px}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:6px}
+form + .panel,.panel + form{margin-top:22px}
+form + h2,.card + h2{margin-top:26px}
+.picks{margin-top:8px;border-top:1px solid var(--border);padding-top:6px}
+.pickrow{display:flex;justify-content:space-between;gap:12px;align-items:baseline;text-decoration:none;color:var(--fg);
+  padding:10px 10px;border-radius:10px;transition:background .15s}
+.pickrow:hover{background:var(--surface2)}
+.pickrow span:first-child{font-weight:500}
+.pickrow .dim{color:var(--dim);font-size:13px;text-align:right;flex:0 0 auto;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+label.f > span{display:block;font-size:13px;font-weight:600;margin-bottom:6px}
+label.f > em{display:block;font-size:12.5px;color:var(--dim);font-style:normal;margin-top:6px}
+.note{border-left:3px solid var(--accent);padding:12px 16px;border-radius:0 10px 10px 0;
+      background:color-mix(in srgb,var(--accent) 8%,transparent);font-size:13.5px;margin:0 0 18px}
+.flash{padding:12px 16px;border-radius:12px;margin-bottom:18px;font-size:14px;border:1px solid var(--border)}
+.flash.ok{border-color:color-mix(in srgb,var(--ok) 45%,transparent);background:color-mix(in srgb,var(--ok) 10%,transparent)}
+.flash.err{border-color:color-mix(in srgb,var(--err) 45%,transparent);background:color-mix(in srgb,var(--err) 10%,transparent)}
+hr{border:none;border-top:1px solid var(--border);margin:22px 0}
+nav.pages{display:flex;gap:8px;margin-top:26px;align-items:center}
+nav.pages a{padding:8px 14px;border-radius:10px;border:1px solid var(--border);text-decoration:none;background:var(--surface);font-size:14px}
+nav.pages a:hover{background:var(--surface-2)}
+@media(max-width:760px){
+  header{flex-wrap:wrap;gap:6px;padding:10px 16px}
+  .brand{width:100%;font-size:15px}
+  header nav{margin-left:0;width:100%;justify-content:space-between}
+  header nav a{padding:7px 9px;font-size:13.5px}
+  main{padding:18px 16px 60px}
+  .book{grid-template-columns:1fr}
+  .book .cover{position:static;max-width:190px}
+  .row{grid-template-columns:1fr}
+  h1{font-size:22px}
+  form.q{gap:8px}
+  .grid{grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:18px 12px}
+  .panel{padding:18px;border-radius:14px}
+}
+"""
+
+def _esc(v) -> str:
+    return html.escape(str(v or ""))
+
+
+def _d(row) -> dict:
+    return dict(row) if row is not None else {}
+
+
+def layout(title: str, body: str, active: str = "", cfg=None) -> str:
+    nav = [("/", "Библиотека"), ("/search", "Поиск"), ("/mail", "Почта"), ("/settings", "Настройки")]
+    links = "".join(
+        f'<a class="{"on" if active == href else ""}" href="{href}">{name}</a>'
+        for href, name in nav
+    )
+    return f"""<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>{_esc(title)}</title>
+<style>{CSS}</style>
+</head><body>
+<header>
+  <a class="brand" href="/"><span class="dot"></span>Книга онлайн</a>
+  <nav>{links}</nav>
+</header>
+<main>{body}</main>
+</body></html>"""
+
+
+def _cover_url(row) -> str:
+    r = _d(row)
+    return f"/cover/{quote(r['cover'])}" if r.get("cover") else "/cover/_placeholder-200.jpg"
+
+
+def _cards(rows) -> str:
+    if not rows:
+        return '<p class="dim">Ничего не найдено.</p>'
+    out = ['<div class="grid">']
+    for row in rows:
+        r = _d(row)
+        out.append(
+            f'<a class="card" href="/book/{r["id"]}">'
+            f'<div class="shade"><img loading="lazy" src="{_cover_url(r)}" alt=""></div>'
+            f'<div class="t">{_esc(r["title"] or "без названия")}'
+            f'<div class="a">{_esc(r["authors"] or "автор неизвестен")}</div></div></a>'
+        )
+    out.append("</div>")
+    return "".join(out)
+
+
+def _flash(msg: str, kind: str = "ok") -> str:
+    if not msg:
+        return ""
+    return f'<div class="flash {kind}">{_esc(msg)}</div>'
+
+
+def create_app(cfg, conn: sqlite3.Connection | None = None) -> Flask:
+    app = Flask(__name__)
+    state = {"conn": conn}
+
+    def dbc() -> sqlite3.Connection:
+        if state["conn"] is None:
+            state["conn"] = db.connect(cfg.paths.db)
+        return state["conn"]
+
+    def auth_ok() -> bool:
+        if not cfg.server.user:
+            return True
+        hdr = request.headers.get("Authorization", "")
+        if not hdr.startswith("Basic "):
+            return False
+        try:
+            u, _, p = base64.b64decode(hdr[6:]).decode("utf-8", "replace").partition(":")
+        except Exception:
+            return False
+        return u == cfg.server.user and p == cfg.server.password
+
+    @app.before_request
+    def guard():
+        if request.path == "/health":
+            return None
+        if not auth_ok():
+            return Response("Требуется авторизация", 401,
+                            {"WWW-Authenticate": 'Basic realm="booksvc"'})
+        return None
+
+    def book_row(bid: int) -> dict:
+        row = dbc().execute("SELECT * FROM books WHERE id=?", (bid,)).fetchone()
+        if row is None:
+            abort(404)
+        return _d(row)
+
+    def recent(limit: int = 40) -> list:
+        return dbc().execute(
+            "SELECT id,title,authors,cover FROM books ORDER BY indexed_at DESC, id DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+
+    # ---------- страницы ----------
+
+    @app.get("/")
+    def index():
+        st = db.stats(dbc())
+        rows = recent(60)
+        body = f"""
+<div class="hero">
+  <h1>Библиотека</h1>
+  <p>{st['books']} книг · {st['with_cover']} с обложками · {_num(st['chunks'])} фрагментов текста</p>
+</div>
+<form class="q" action="/search" method="get">
+  <div class="field">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <input type="search" name="q" placeholder="Название, автор или текст…" autofocus>
+  </div>
+  <button class="btn" type="submit">Найти</button>
+</form>
+<h2>Недавно добавленные</h2>
+{_cards(rows)}
+"""
+        return layout("Библиотека", body, "/", cfg)
+
+    @app.get("/search")
+    def do_search():
+        q = (request.args.get("q") or "").strip()
+        page = max(1, int(request.args.get("page") or 1))
+        flt = {
+            "author": request.args.get("author") or "",
+            "fmt": request.args.get("fmt") or "",
+            "series": request.args.get("series") or "",
+        }
+        if not q:
+            return redirect(url_for("index"))
+        res = search.search(dbc(), q, limit=PAGE, offset=(page - 1) * PAGE, **flt)
+        total = res.get("total", 0)
+        nav = ""
+        if total > PAGE:
+            parts = []
+            if page > 1:
+                parts.append(f'<a href="?q={quote(q)}&page={page-1}">← Назад</a>')
+            parts.append(f'<span class="dim small">{page} из {-(-total // PAGE)}</span>')
+            if page * PAGE < total:
+                parts.append(f'<a href="?q={quote(q)}&page={page+1}">Дальше →</a>')
+            nav = f'<nav class="pages">{"".join(parts)}</nav>'
+        body = f"""
+<form class="q" action="/search" method="get">
+  <div class="field">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <input type="search" name="q" value="{_esc(q)}" autofocus>
+  </div>
+  <button class="btn" type="submit">Найти</button>
+</form>
+<p class="dim small">По запросу «{_esc(q)}» найдено {total} книг</p>
+{_cards(res.get("items", []))}
+{nav}
+"""
+        return layout(f"Поиск: {q}", body, "/search", cfg)
+
+    @app.get("/book/<int:bid>")
+    def book(bid: int):
+        r = book_row(bid)
+        files = db.files_of(dbc(), bid)
+        src = Path(r["dir"])
+        dl = []
+        for f in files:
+            p = Path(f["path"])
+            size = f"{f['size'] / 1048576:.1f} МБ" if f.get("size") else ""
+            dl.append(
+                f'<a class="chip" href="/download/{f["id"]}">{f["fmt"].upper()}'
+                f'<span class="dim small">{size}</span></a>'
+            )
+        targets = convert.targets(r["formats"] or "")
+        opts = "".join(
+            f'<option value="{t}"{" selected" if not i else ""}>{t.upper()}</option>'
+            for i, t in enumerate(targets)
+        )
+        meta_bits = []
+        for k, label in (("series", "Серия"), ("year", "Год"), ("lang", "Язык"),
+                         ("publisher", "Издатель"), ("isbn", "ISBN")):
+            if r.get(k):
+                v = f'{r[k]} №{r["series_num"]}' if k == "series" and r.get("series_num") else r[k]
+                meta_bits.append(f'<span class="chip">{label}: {_esc(v)}</span>')
+        note = ""
+        if not targets:
+            note = '<div class="note">Для этой книги нет формата, из которого я умею конвертировать. Доступно только скачивание.</div>'
+        body = f"""
+<div class="book">
+  <div class="cover"><img src="{_cover_url(r)}" alt=""></div>
+  <div>
+    <h1>{_esc(r['title'] or 'Без названия')}</h1>
+    <p class="dim" style="margin:0 0 6px">{_esc(r['authors'] or 'автор неизвестен')}</p>
+    <div class="chips">{''.join(meta_bits)}</div>
+    <h2 style="margin-top:22px">Файлы</h2>
+    <div class="chips">{''.join(dl) or '<span class="dim small">файлов нет</span>'}</div>
+    <hr>
+    <h2>Конвертировать</h2>
+    {note}
+    <form method="post" action="/book/{bid}/convert" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+      <select name="fmt" style="max-width:170px">{opts}</select>
+      <button class="btn" type="submit" {"disabled" if not targets else ""}>Скачать в этом формате</button>
+      <span class="dim small">из {_esc((r['formats'] or '').upper() or '—')}</span>
+    </form>
+    <hr>
+    <h2>Отправить по почте</h2>
+    <form method="post" action="/mail">
+      <input type="hidden" name="book_id" value="{bid}">
+      <div class="row">
+        <label class="f"><span>Кому</span><input type="email" name="to" placeholder="reader@kindle.com" required></label>
+        <label class="f"><span>Формат</span><select name="fmt"><option value="auto">как есть / ближайший</option>{opts}</select></label>
+      </div>
+      <button class="btn ghost" type="submit">Отправить</button>
+      <span class="dim small">{'SMTP настроен' if cfg.smtp.configured else 'SMTP не настроен — /settings'}</span>
+    </form>
+    <hr>
+    <p class="small dim">Каталог: <span class="mono">{_esc(src.name)}</span></p>
+    <p class="small">{_esc((r.get('annotation') or '')[:900])}</p>
+  </div>
+</div>
+"""
+        return layout(r["title"] or "Книга", body, "/", cfg)
+
+    @app.get("/cover/<path:name>")
+    def cover(name: str):
+        p = Path(cfg.paths.covers) / name
+        if not p.exists() or not p.is_file():
+            abort(404)
+        return send_file(p, max_age=86400 * 7)
+
+    @app.get("/download/<int:fid>")
+    def download(fid: int):
+        row = dbc().execute("SELECT path, fmt FROM files WHERE id=?", (fid,)).fetchone()
+        if row is None:
+            abort(404)
+        p = Path(row["path"])
+        if not p.exists():
+            abort(404)
+        return send_file(p, as_attachment=True, download_name=p.name)
+
+    @app.post("/book/<int:bid>/convert")
+    def do_convert(bid: int):
+        r = book_row(bid)
+        fmt = (request.form.get("fmt") or "").lower()
+        try:
+            out = convert.convert_book(r, fmt, cache_dir=Path(cfg.paths.cache))
+        except convert.ConvertError as e:
+            return layout("Ошибка конвертации",
+                          _flash(str(e), "err") + '<p><a class="btn ghost" href="/book/%d">Назад</a></p>' % bid,
+                          "/", cfg), 400
+        return send_file(out, as_attachment=True, download_name=out.name)
+
+    @app.get("/health")
+    def health():
+        try:
+            n = dbc().execute("SELECT count(*) FROM books").fetchone()[0]
+        except Exception as e:  # noqa: BLE001
+            return {"ok": False, "error": str(e)}, 500
+        return {"ok": True, "books": n}
+
+    from .pages import register
+    register(app, cfg, dbc, layout, _esc, _flash, book_row, PAGE)
+
+    from . import api as apimod, opds as opdsmod
+
+    def check_auth():
+        if auth_ok():
+            return None
+        return Response("нужна авторизация", 401,
+                        {"WWW-Authenticate": 'Basic realm="booksvc"'})
+
+    app.register_blueprint(opdsmod.create_blueprint(cfg, dbc(), check_auth))
+    app.register_blueprint(apimod.create_blueprint(cfg, dbc()))
+    return app
+
+
+def _num(n) -> str:
+    try:
+        return f"{int(n):,}".replace(",", " ")
+    except Exception:
+        return str(n)
+
+
+def serve(cfg, host: str | None = None, port: int | None = None) -> None:
+    """Продакшн-запуск через waitress; при его отсутствии — встроенный сервер."""
+    import logging
+
+    logging.basicConfig(level=logging.INFO,
+                        format="%(asctime)s %(levelname)s %(message)s")
+    app = create_app(cfg)
+    host = host or (cfg.server.hosts[0] if cfg.server.hosts else "127.0.0.1")
+    port = int(port or cfg.server.port)
+    try:
+        from waitress import serve as ws
+
+        level = logging.INFO
+        logging.getLogger("waitress").setLevel(level)
+        ws(app, host=host, port=port, threads=8, ident="booksvc")
+    except ImportError:
+        app.run(host=host, port=port, threaded=True)

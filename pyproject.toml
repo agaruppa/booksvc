@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "booksvc"
+version = "1.0.0"
+description = "Локальный книжный сервер: индексация библиотеки, полнотекстовый поиск, OPDS, конвертация и отправка книг по почте"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "agaruppa" }]
+dependencies = [
+  "flask>=3.0",
+  "waitress>=3.0",
+  "Pillow>=10.0",
+  "pypdf>=4.0",
+  "fpdf2>=2.7",
+  "python-docx>=1.1",
+]
+
+[project.optional-dependencies]
+mcp = ["mcp>=2.0"]
+
+[project.scripts]
+booksvc = "booksvc.cli:main"
+
+[tool.setuptools]
+packages = ["booksvc"]
