@@ -99,6 +99,16 @@ def check_port(port: int) -> dict:
         try:
             s.bind(("127.0.0.1", port))
         except OSError as exc:
+            # может, на порту уже наш же сервис — это нормально при обновлении
+            try:
+                with urllib.request.urlopen(
+                    f"http://127.0.0.1:{port}/health", timeout=3
+                ) as resp:
+                    body = resp.read().decode("utf-8", "replace")
+            except Exception:  # noqa: BLE001
+                body = ""
+            if "booksvc" in body:
+                return _res(OK, f"порт {port} занят работающим booksvc (идёт обновление)")
             return _res(WARN, f"порт {port} занят ({exc})", "смените port в config.toml")
     return _res(OK, f"порт {port} свободен")
 
