@@ -232,11 +232,12 @@ def run_index(cfg, limit: int = 0, scope: str = "all") -> dict:
 
 
 def run_intake(cfg, once: bool = True) -> dict:
-    from .intake import scan_once, watch
+    from .intake import scan, watch
     conn = db.init(cfg.paths.db)
+    jconn = db.init_journal(cfg.paths.journal)
     try:
         if once:
-            return scan_once(cfg, conn)
+            return scan(cfg, conn, jconn)
         return watch(cfg, conn)
     finally:
         conn.close()

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import re
 import shutil
@@ -12,6 +13,8 @@ import zipfile
 from pathlib import Path
 
 from . import covers, db, extract
+
+log = logging.getLogger("booksvc.intake")
 
 BOOK_EXT = {"fb2", "epub", "pdf", "mobi", "azw3", "djvu", "cbz", "cbr", "txt"}
 PARTIAL = {".part", ".crdownload", ".tmp", ".download", ".filepart", ".opdownload"}
@@ -307,3 +310,29 @@ def restore(jconn: sqlite3.Connection, ident: int, dry: bool = False) -> dict:
                   (db.now_iso(), "restored", str(src), str(dst), digest, dst.stat().st_size, f"возврат записи {ident}"))
     jconn.commit()
     return {"ok": True, "from": str(src), "to": str(dst), "note": "source оставлен на месте (не удаляю)"}
+
+
+def watch(cfg, idb: sqlite3.Connection, interval: int = 60, rounds: int = 0) -> dict:
+    """Слежение за папками приёма: скан каждые interval секунд.
+
+    rounds=0 — без ограничения (до остановки службы), иначе — указанное число проходов.
+    """
+    import time
+    total = {"ok": True, "rounds": 0, "imported": 0, "skipped": 0, "errors": 0}
+    while True:
+        try:
+            jconn = db.init_journal(cfg.paths.journal)
+            try:
+                res = scan(cfg, idb, jconn)
+            finally:
+                jconn.close()
+            total["imported"] += int(res.get("imported") or 0)
+            total["skipped"] += int(res.get("skipped") or 0)
+            total["errors"] += int(res.get("errors") or 0)
+        except Exception as exc:  # один сбойный проход не должен убивать наблюдение
+            total["errors"] += 1
+            log.warning("intake watch: %s", exc)
+        total["rounds"] += 1
+        if rounds and total["rounds"] >= rounds:
+            return total
+        time.sleep(max(5, interval))
