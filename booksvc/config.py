@@ -114,11 +114,12 @@ class SearchOpts:
 
 @dataclass
 class UiOpts:
-    title: str = "Книга онлайн"
-    short_name: str = "Книги"
+    title: str = "Books Online"
+    short_name: str = "Books"
     accent: str = "#c8452b"
     theme: str = "auto"          # auto | light | dark
     per_page: int = 24
+    language: str = ""           # "" — спросить при первом входе
 
 
 @dataclass
@@ -252,11 +253,12 @@ def load(path: Path | str | None = None, create_if_missing: bool = False) -> Con
             min_chars=int(se.get("min_chars", 2)),
         ),
         ui=UiOpts(
-            title=str(ui.get("title", "Книга онлайн") or "Книга онлайн"),
-            short_name=str(ui.get("short_name", "Книги") or "Книги"),
+            title=str(ui.get("title", "Books Online") or "Books Online"),
+            short_name=str(ui.get("short_name", "Books") or "Books"),
             accent=str(ui.get("accent", "#c8452b") or "#c8452b"),
             theme=str(ui.get("theme", "auto") or "auto"),
             per_page=int(ui.get("per_page", 24)),
+            language=str(ui.get("language", "") or ""),
         ),
         smtp=Smtp(
             host=str(sm.get("host", "") or ""),

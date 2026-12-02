@@ -197,6 +197,15 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
             out.append(f'<option value="{esc(str(value))}"{" selected" if on else ""}>{esc(label)}</option>')
         return f'<select name="{name}">{"".join(out)}</select>'
 
+    def _select_lang(cur):
+        from .i18n import LANGUAGES, get_language
+        cur = cur or get_language()
+        out = []
+        for item in LANGUAGES:
+            code, name = (item, item) if isinstance(item, str) else (item[0], item[1])
+            out.append(f'<option value="{esc(code)}"{" selected" if code == cur else ""}>{esc(name)}</option>')
+        return f'<select name="lang">{"".join(out)}</select>'
+
     def _tabs_html(active):
         links = "".join(
             f'<a class="tab{" on" if key == active else ""}" href="/settings?tab={key}">{esc(name)}</a>'
@@ -325,6 +334,7 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
   {_row(_col("accent", "Акцентный цвет (HEX)", ui.accent, placeholder="#c8452b", hint="Например #c8452b. Пусто — цвет по умолчанию."),
         f'<label class="field"><span>Тема</span>{_chip("theme", ui.theme, [("auto", "Как в системе"), ("light", "Светлая"), ("dark", "Тёмная")])}</label>',
         _col("per_page", "Книг на страницу", ui.per_page, typ="number"))}
+  {_row(f'<label class="field"><span>Язык интерфейса</span>{_select_lang(ui.language)}</label>')}
 </div>
 <div class="panel">
   <h2 style="margin-top:0">Установка на телефон</h2>
@@ -478,13 +488,13 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
             from . import doctor
             res = doctor.run(cfg)
             rows = "".join(
-                f'<tr><td>{esc(c.get("name", ""))}</td>'
+                f'<tr><td>{esc(name)}</td>'
                 f'<td>{"<b>ок</b>" if c.get("ok") else "нет"}</td>'
                 f'<td class="dim small">{esc(c.get("detail", ""))}</td></tr>'
-                for c in res.get("checks", [])
+                for name, c in (res.get("checks") or {}).items()
             )
             checks = f'<table class="grid"><tr><th>Проверка</th><th>Итог</th><th>Подробности</th></tr>{rows}</table>'
-            note = f'<p class="dim small">ok={res.get("ok", 0)} warn={res.get("warn", 0)} fail={res.get("fail", 0)}</p>'
+            note = f'<p class="dim small">{esc(str(res.get("summary", "")))}</p>'
         except Exception as exc:  # noqa: BLE001
             checks = f'<div class="note err">Проверка не запустилась: {esc(str(exc))}</div>'
         body = f"""
@@ -673,7 +683,16 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
             "theme": (request.form.get("theme") or ui.theme).strip(),
             "per_page": _form_int("per_page", ui.per_page),
         }
-        return _save("app", {"ui": app_ui}, "Вид приложения сохранён")
+        lang = (request.form.get("lang") or "").strip()
+        if lang:
+            app_ui["language"] = lang
+        res = _save("app", {"ui": app_ui}, "Вид приложения сохранён")
+        if lang:
+            try:
+                res.set_cookie("lang", lang, max_age=365 * 86400, samesite="Lax")
+            except Exception:
+                pass
+        return res
 
     @app.post("/settings/convert")
     def settings_convert():

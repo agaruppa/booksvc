@@ -14,6 +14,8 @@ import mimetypes
 import os
 import sqlite3
 from pathlib import Path
+
+from . import i18n
 from urllib.parse import quote
 
 from flask import Flask, Response, abort, redirect, request, send_file, url_for
@@ -292,8 +294,8 @@ def layout(title: str, body: str, active: str = "", cfg=None) -> str:
     if theme in _THEME_CSS:
         extra += _THEME_CSS[theme]
     scheme = {"light": "light", "dark": "dark"}.get(theme, "light dark")
-    return f"""<!doctype html>
-<html lang="ru"><head>
+    html = f"""<!doctype html>
+<html lang="{i18n.get_language()}"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="{scheme}">
@@ -325,6 +327,7 @@ if ('serviceWorker' in navigator) {{
 }}
 </script>
 </body></html>"""
+    return i18n.translate_html(html)
 
 
 def _cover_url(row) -> str:
@@ -359,6 +362,7 @@ def create_app(cfg, conn: sqlite3.Connection | None = None) -> Flask:
     # за обратным прокси (Caddy) — учитывать X-Forwarded-Proto/Host, иначе OPDS отдаёт http-ссылки
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
     state = {"conn": conn}
+    i18n.install(app, cfg)
 
     def dbc() -> sqlite3.Connection:
         if state["conn"] is None:
