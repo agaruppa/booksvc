@@ -17,6 +17,33 @@ from .config import DEFAULT_FORMATS, save_sections, save_smtp
 from .i18n import tr
 from .mcp import TOOLS as MCP_TOOLS
 
+COPY_JS = """
+(function(){
+  document.querySelectorAll('.panel pre.code').forEach(function(pre){
+    var wrap=document.createElement('div'); wrap.className='codewrap';
+    pre.parentNode.insertBefore(wrap,pre); wrap.appendChild(pre);
+    var b=document.createElement('button'); b.type='button'; b.className='copybtn'; b.textContent='Копировать';
+    b.addEventListener('click', function(){
+      var tx=pre.innerText;
+      var ok=false;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(tx).then(function(){}, function(){});
+        ok=true;
+      }
+      if (!ok) {
+        var ta=document.createElement('textarea'); ta.value=tx; ta.style.position='fixed';
+        ta.style.opacity='0'; document.body.appendChild(ta); ta.select();
+        try { ok=document.execCommand('copy'); } catch(e) { ok=false; }
+        document.body.removeChild(ta);
+      }
+      b.textContent = ok ? 'Скопировано' : 'Выделите вручную';
+      setTimeout(function(){ b.textContent='Копировать'; }, 1600);
+    });
+    wrap.appendChild(b);
+  });
+})();
+"""
+
 PRESETS = {
     "custom": ("Свои настройки", "", 587, "starttls"),
     "gmail": ("Gmail", "smtp.gmail.com", 587, "starttls"),
@@ -472,6 +499,7 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
 """
         return _form("/settings/mail", body)
 
+
     def _tab_mcp(cfg):
         port = cfg.server.port or 8095
         local_url = f"http://127.0.0.1:{port}"
@@ -582,9 +610,9 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
   затрагивают библиотеку: переиндексация, приём папки, скачивание файла.</p>
   <div class="cmdlist">{''.join(rows)}</div>
 </div>
+<script>{COPY_JS}</script>
 """
         return body
-
 
     def _tab_about(cfg):
         note = ""

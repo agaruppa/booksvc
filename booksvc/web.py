@@ -120,6 +120,12 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent);
 pre.code{white-space:pre-wrap;word-break:break-word;overflow-x:auto;max-width:100%;margin:8px 0;
   background:var(--surface-2);border:1px solid var(--border);border-radius:12px;padding:12px 14px;
   font:12.5px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.codewrap{position:relative;margin:8px 0}
+.codewrap pre.code{margin:0;padding-right:104px}
+.copybtn{position:absolute;top:8px;right:8px;font:600 11px/1 inherit;padding:6px 10px;
+  border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--muted);
+  cursor:pointer}
+.copybtn:hover{color:var(--text);border-color:var(--muted)}
 code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.92em;overflow-wrap:anywhere}
 .tbl td,.tbl th{overflow-wrap:anywhere}
 
