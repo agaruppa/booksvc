@@ -500,6 +500,14 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
         return _form("/settings/mail", body)
 
 
+    def _block(lines):
+        """Компактный JSON: короткие пары в одну строку, отступ 2 пробела на уровень."""
+        out = ["{"]
+        for text, depth in lines:
+            out.append("  " * (depth + 1) + text)
+        out.append("}")
+        return "\n".join(out)
+
     def _soft(text):
         """Мягкие переносы после слэшей, чтобы длинные пути не рвали слово."""
         return re.sub(r"/(?=[^\s<])", "/<wbr>", text)
@@ -513,28 +521,26 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
             base = ""
         remote_url = base + "/mcp"
         py = sys.executable or "python3"
-        stdio_json = _json.dumps({
-            "mcpServers": {
-                "booksvc": {
-                    "command": py,
-                    "args": ["-m", "booksvc.mcp"],
-                    "env": {
-                        "BOOKSVC_URL": local_url,
-                        "BOOKSVC_USER": tr("логин"),
-                        "BOOKSVC_PASS": tr("пароль"),
-                    },
-                }
-            }
-        }, ensure_ascii=False, indent=2)
-        http_json = _json.dumps({
-            "mcpServers": {
-                "booksvc": {
-                    "type": "http",
-                    "url": remote_url,
-                    "headers": {"Authorization": "Basic " + tr("СТРОКА_ИЗ_ШАГА_2")},
-                }
-            }
-        }, ensure_ascii=False, indent=2)
+        stdio_json = _block([
+            ('"mcpServers": {', 0),
+            ('"booksvc": {', 1),
+            ('"command": ' + _json.dumps(py, ensure_ascii=False) + ',', 2),
+            ('"args": ["-m", "booksvc.mcp"],', 2),
+            ('"env": {"BOOKSVC_URL": ' + _json.dumps(local_url, ensure_ascii=False)
+             + ', "BOOKSVC_USER": ' + _json.dumps(tr("логин"), ensure_ascii=False)
+             + ', "BOOKSVC_PASS": ' + _json.dumps(tr("пароль"), ensure_ascii=False) + '}', 2),
+            ('}', 1),
+            ('}', 0),
+        ])
+        http_json = _block([
+            ('"mcpServers": {', 0),
+            ('"booksvc": {', 1),
+            ('"type": "http",', 2),
+            ('"url": ' + _json.dumps(remote_url, ensure_ascii=False) + ',', 2),
+            ('"headers": {"Authorization": "Basic ' + tr("СТРОКА_ИЗ_ШАГА_2") + '"}', 2),
+            ('}', 1),
+            ('}', 0),
+        ])
 
         changes = {"books_reindex", "books_intake_scan", "books_download"}
         rows = []
