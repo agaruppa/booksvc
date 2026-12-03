@@ -250,6 +250,8 @@ label.f > span{display:block;font-size:13px;font-weight:600;margin-bottom:6px}
 label.f > em{display:block;font-size:12.5px;color:var(--dim);font-style:normal;margin-top:6px}
 .note{border-left:3px solid var(--accent);padding:12px 16px;border-radius:0 10px 10px 0;
       background:color-mix(in srgb,var(--accent) 8%,transparent);font-size:13.5px;margin:0 0 18px}
+.note.ok{border-left-color:var(--ok);background:color-mix(in srgb,var(--ok) 8%,transparent)}
+.note.err{border-left-color:var(--err);background:color-mix(in srgb,var(--err) 8%,transparent)}
 .flash{padding:12px 16px;border-radius:12px;margin-bottom:18px;font-size:14px;border:1px solid var(--border)}
 .flash.ok{border-color:color-mix(in srgb,var(--ok) 45%,transparent);background:color-mix(in srgb,var(--ok) 10%,transparent)}
 .flash.err{border-color:color-mix(in srgb,var(--err) 45%,transparent);background:color-mix(in srgb,var(--err) 10%,transparent)}
