@@ -516,8 +516,8 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
             mark = (' <span class="tag err">меняет</span>' if name in changes
                     else "")
             rows.append(
-                f'<div class="cmd"><code>{esc(name)}</code>'
-                f'<span class="dim">{esc(short)}</span>{mark}</div>'
+                f'<div class="cmd"><div class="hd"><code>{esc(name)}</code>{mark}</div>'
+                f'<div class="dim">{esc(short)}</div></div>'
             )
 
         body = f"""
