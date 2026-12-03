@@ -1,8 +1,11 @@
 """Страницы настроек и почты: форма пишет в config.toml атомарно."""
 from __future__ import annotations
 
+import json as _json
 import platform
 import re
+import subprocess
+import sys
 import time
 from pathlib import Path
 from urllib.parse import quote
@@ -12,6 +15,7 @@ from flask import redirect, request, url_for
 from . import __version__, mail
 from .config import DEFAULT_FORMATS, save_sections, save_smtp
 from .i18n import tr
+from .mcp import TOOLS as MCP_TOOLS
 
 PRESETS = {
     "custom": ("Свои настройки", "", 587, "starttls"),
@@ -469,79 +473,116 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
         return _form("/settings/mail", body)
 
     def _tab_mcp(cfg):
-        base = request.host_url.rstrip("/") if request else ""
-        auth_on = bool(cfg.server.user and cfg.server.password)
-        stdio = (
-            '{\n'
-            '  "mcpServers": {\n'
-            '    "booksvc": {\n'
-            '      "command": "%s",\n'
-            '      "args": ["-m", "booksvc.mcp"],\n'
-            '      "env": {"BOOKSVC_URL": "%s"%s}\n'
-            '    }\n'
-            '  }\n'
-            '}'
-        ) % (
-            cfg.paths.state and "python3" or "python3",
-            base,
-            (', "BOOKSVC_USER": "%s", "BOOKSVC_PASSWORD": "<пароль>"' % cfg.server.user)
-            if auth_on else "",
-        )
-        http_snip = (
-            '{\n'
-            '  "mcpServers": {\n'
-            '    "booksvc": {\n'
-            '      "type": "http",\n'
-            '      "url": "%s/mcp"%s\n'
-            '    }\n'
-            '  }\n'
-            '}'
-        ) % (base, (',\n      "headers": {"Authorization": "Basic <%s:пароль в base64>"}'
-                    % cfg.server.user) if auth_on else "")
-        tools = [
-            ("books_search", "полнотекстовый поиск"),
-            ("book_get", "карточка книги"),
-            ("books_recent", "новые поступления"),
-            ("books_without_meta", "книги без метаданных"),
-            ("books_stats", "статистика индекса"),
-            ("books_nodata", "пустые записи"),
-            ("books_journal", "журнал приёма"),
-            ("books_doctor", "самопроверка"),
-            ("books_reindex", "переиндексация"),
-            ("books_intake_scan", "скан папок приёма"),
-            ("books_jobs", "фоновые задачи"),
-        ]
-        rows = "".join(
-            f'<tr><td><code>{esc(n)}</code></td><td>{esc(d)}</td></tr>' for n, d in tools
-        )
+        port = cfg.server.port or 8095
+        local_url = f"http://127.0.0.1:{port}"
+        try:
+            base = request.host_url.rstrip("/")
+        except Exception:
+            base = ""
+        remote_url = base + "/mcp"
+        py = sys.executable or "python3"
+        stdio_json = _json.dumps({
+            "mcpServers": {
+                "booksvc": {
+                    "command": py,
+                    "args": ["-m", "booksvc.mcp"],
+                    "env": {
+                        "BOOKSVC_URL": local_url,
+                        "BOOKSVC_USER": "логин",
+                        "BOOKSVC_PASS": "пароль",
+                    },
+                }
+            }
+        }, ensure_ascii=False, indent=2)
+        http_json = _json.dumps({
+            "mcpServers": {
+                "booksvc": {
+                    "type": "http",
+                    "url": remote_url,
+                    "headers": {"Authorization": "Basic СТРОКА_ИЗ_ШАГА_2"},
+                }
+            }
+        }, ensure_ascii=False, indent=2)
+
+        changes = {"books_reindex", "books_intake_scan", "books_download"}
+        rows = []
+        for name, desc, _params, _req, _fn in MCP_TOOLS:
+            kind = ('<span class="tag err">меняет</span>' if name in changes
+                    else '<span class="tag ok">читает</span>')
+            rows.append(
+                f'<tr><td data-label="Команда"><code>{esc(name)}</code></td>'
+                f'<td data-label="Что делает">{esc(desc)}</td>'
+                f'<td data-label="Данные">{kind}</td></tr>'
+            )
+
         body = f"""
 <div class="panel">
-  <h2>MCP-сервер</h2>
-  <p class="hint">Сервер встроен в сервис и не требует отдельных пакетов. Два способа подключения:</p>
-  <table class="tbl"><thead><tr><th>Способ</th><th>Как</th></tr></thead><tbody>
-    <tr><td>stdio</td><td>клиент сам запускает <code>python3 -m booksvc.mcp</code> на этой машине</td></tr>
-    <tr><td>HTTP</td><td>клиент шлёт JSON-RPC на <code>{esc(base)}/mcp</code></td></tr>
-  </tbody></table>
-  <p class="hint">Доступ: {"требуется Basic Auth (логин/пароль сервера)" if auth_on else "без пароля — включите Basic Auth во вкладке «Сервер», если сервис открыт в сеть"}</p>
+  <h2>Подключение ИИ-клиента</h2>
+  <p class="dim small">Программа-помощник на вашем компьютере (Claude Desktop, Cursor и подобные)
+  видит библиотеку так же, как вы в браузере: найти книгу, посмотреть карточку, скачать файл.
+  Настраивается один раз — вставкой блока ниже. Сервер уже работает, запускать ничего не нужно
+  и наружу он ничего не отправляет: только отвечает тому, кого вы сами подключили.</p>
 </div>
 
 <div class="panel">
-  <h2>stdio — Claude Desktop, Cline, Cursor</h2>
-  <pre class="code">{esc(stdio)}</pre>
-  <p class="hint">Путь к python укажите из venv сервиса: <code>{esc(cfg.paths.state)}/../venv/bin/python</code> — или тот, что выдаёт <code>python3 -V</code>.</p>
+  <h3>Шаг 1. Выберите, где живёт клиент</h3>
+  <p class="dim small"><strong>А. Клиент на этом же компьютере</strong> — рекомендуемый вариант:
+  клиент сам запускает прослойку, сеть и пароли не нужны.</p>
+  <pre class="code">{esc(stdio_json)}</pre>
+  <p class="dim small"><strong>Б. Клиент на другом устройстве или в облаке</strong> — соединение
+  по сети. Нужен логин приложения с правами администратора.</p>
+  <pre class="code">{esc(http_json)}</pre>
+  <p class="dim small">Строку для заголовка <code>Authorization</code> считают так (macOS и Linux):</p>
+  <pre class="code">printf 'логин:пароль' | base64</pre>
+  <p class="dim small">Подставьте вместо <code>логин:пароль</code> свои данные — получится строка вида
+  <code>amFydXBwYTpBbGV4</code>, её и впишите после слова <code>Basic</code>.</p>
 </div>
 
 <div class="panel">
-  <h2>HTTP — удалённые клиенты</h2>
-  <pre class="code">{esc(http_snip)}</pre>
+  <h3>Шаг 2. Вставьте блок в файл клиента</h3>
+  <div class="tablewrap"><table class="tbl stack">
+    <thead><tr><th>Клиент</th><th>Файл</th></tr></thead>
+    <tbody>
+      <tr><td data-label="Клиент">Claude Desktop</td>
+          <td data-label="Файл"><code>~/Library/Application Support/Claude/claude_desktop_config.json</code></td></tr>
+      <tr><td data-label="Клиент">Claude Desktop (Windows)</td>
+          <td data-label="Файл"><code>%APPDATA%\\Claude\\claude_desktop_config.json</code></td></tr>
+      <tr><td data-label="Клиент">Cursor</td>
+          <td data-label="Файл"><code>.cursor/mcp.json</code> в папке проекта</td></tr>
+    </tbody>
+  </table></div>
+  <p class="dim small">После вставки перезапустите клиент. Если в файле уже есть ключ
+  <code>mcpServers</code>, добавьте внутрь него только значение <code>booksvc</code>, а не второй
+  такой же блок целиком.</p>
 </div>
 
 <div class="panel">
-  <h2>Что доступно</h2>
-  <table class="tbl"><thead><tr><th>Инструмент</th><th>Назначение</th></tr></thead><tbody>{rows}</tbody></table>
+  <h3>Шаг 3. Проверьте, что сервер отвечает</h3>
+  <p class="dim small">Проверка запускает прослойку так же, как её запустит клиент, и запрашивает
+  список команд. Настройки клиента при этом не нужны.</p>
+  <form method="post" action="/settings/mcp/test">
+    <label class="field"><span>Логин приложения</span>
+      <input type="text" name="user" autocomplete="username" placeholder="как вы входите в Books"></label>
+    <label class="field"><span>Пароль</span>
+      <input type="password" name="password" autocomplete="current-password"></label>
+    <p class="dim small">Нужны те же данные, что и в блоке подключения: проверка идёт от имени
+    обычного пользователя, пароль нигде не сохраняется.</p>
+    <div class="actions"><button class="btn" type="submit">Проверить подключение</button></div>
+  </form>
+</div>
+
+<div class="panel">
+  <h3>Что умеет</h3>
+  <p class="dim small">Полный список — <strong>{len(MCP_TOOLS)}</strong> команд. «Меняет» — такие
+  затрагивают библиотеку: переиндексация, приём папки, скачивание файла.</p>
+  <div class="tablewrap"><table class="tbl stack">
+    <thead><tr><th>Команда</th><th>Что делает</th><th>Данные</th></tr></thead>
+    <tbody>{''.join(rows)}</tbody>
+  </table></div>
 </div>
 """
         return body
+
 
     def _tab_about(cfg):
         note = ""
@@ -685,6 +726,88 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
             "batch": _form_int("embeddings_batch", em.batch),
         }
         return _save("search", {"search": search, "embeddings": emb}, "Поиск сохранён")
+
+    @app.post("/settings/mcp/test")
+    def settings_mcp_test():
+        """Запускает прослойку так же, как её запустит клиент, и проверяет оба шага."""
+        import os
+
+        user = (request.form.get("user") or "").strip()
+        password = request.form.get("password") or ""
+        if not user:
+            return _bad("mcp", "Укажите логин приложения — по нему проверяется доступ к данным")
+        port = cfg.server.port or 8095
+        base = f"http://127.0.0.1:{port}"
+        env = dict(os.environ)
+        env.update({
+            "BOOKSVC_URL": base,
+            "BOOKSVC_USER": user,
+            "BOOKSVC_PASS": password,
+            "PYTHONIOENCODING": "utf-8",
+        })
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        msgs = [
+            {"jsonrpc": "2.0", "id": 1, "method": "initialize",
+             "params": {"protocolVersion": "2024-11-05", "capabilities": {},
+                        "clientInfo": {"name": "selftest", "version": __version__}}},
+            {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
+            {"jsonrpc": "2.0", "id": 3, "method": "tools/call",
+             "params": {"name": "books_stats", "arguments": {}}},
+        ]
+        stdin = "\n".join(_json.dumps(m, ensure_ascii=False) for m in msgs) + "\n"
+        try:
+            proc = subprocess.run(
+                [sys.executable, "-m", "booksvc.mcp"],
+                input=stdin, capture_output=True, text=True, timeout=30,
+                env=env, cwd=root,
+            )
+        except subprocess.TimeoutExpired:
+            return _bad("mcp", "Прослойка не ответила за 30 секунд — сервер занят или не запущен")
+        except Exception as exc:  # noqa: BLE001
+            return _bad("mcp", f"Не удалось запустить прослойку: {exc}")
+
+        out = {}
+        for line in (proc.stdout or "").splitlines():
+            line = line.strip()
+            if not line.startswith("{"):
+                continue
+            try:
+                msg = _json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(msg, dict) and msg.get("id") in (1, 2, 3):
+                out[msg["id"]] = msg
+        if not out:
+            tail = " ".join((proc.stderr or proc.stdout or "пусто").split())[:300]
+            return _bad("mcp", f"Прослойка не ответила: {tail or 'пусто'}")
+        if 1 not in out:
+            return _bad("mcp", "Прослойка не прошла рукопожатие initialize — версия протокола не принята")
+        n = len(((out.get(2) or {}).get("result") or {}).get("tools") or [])
+        if not n:
+            return _bad("mcp", "Рукопожатие прошло, но список команд пуст")
+        call = out.get(3) or {}
+        err = (call.get("error") or {}).get("message") or ""
+        if err:
+            if "401" in err or "unauthor" in err.lower() or "авториз" in err.lower():
+                return _bad("mcp", f"Команд {n}, но данные недоступны: неверный логин или пароль ({err[:160]})")
+            return _bad("mcp", f"Команд {n}, но проверочный запрос не выполнен: {err[:200]}")
+        text = ""
+        content = (call.get("result") or {}).get("content") or []
+        for part in content:
+            if isinstance(part, dict) and part.get("type") == "text":
+                text += part.get("text") or ""
+        books = ""
+        try:
+            payload = _json.loads(text)
+            if isinstance(payload, dict) and payload.get("books") is not None:
+                books = f", книг в индексе: {payload.get('books')}"
+        except ValueError:
+            pass
+        if (call.get("result") or {}).get("isError"):
+            return _bad("mcp", f"Команд {n}, но проверочный запрос вернул ошибку: "
+                               f"{' '.join(text.split())[:200]}")
+        return _saved("mcp", f"Связь есть: клиент получил {n} команд и данные сервера{books}")
+
 
     @app.post("/settings/emb/test")
     def settings_emb_test():
