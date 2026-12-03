@@ -121,7 +121,8 @@ pre.code{white-space:pre-wrap;word-break:break-word;overflow-x:auto;max-width:10
   background:var(--surface-2);border:1px solid var(--border);border-radius:12px;padding:12px 14px;
   font:12.5px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 .codewrap{position:relative;margin:8px 0}
-.codewrap pre.code{margin:0;padding-right:104px}
+.codewrap pre.code{margin:0;padding:38px 12px 12px;white-space:pre;word-break:normal;
+  overflow-x:auto;-webkit-overflow-scrolling:touch;font-size:11.5px}
 .copybtn{position:absolute;top:8px;right:8px;font:600 11px/1 inherit;padding:6px 10px;
   border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--muted);
   cursor:pointer}
@@ -152,6 +153,10 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:
 .cmd .hd{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
 .cmd code{font-size:13px}
 .cmd .dim{display:block;font-size:13px;margin-top:2px}
+.cmd .dim code.path{word-break:break-all;white-space:normal}
+details.panel2{border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin-top:10px;background:var(--surface)}
+details.panel2>summary{cursor:pointer;font-weight:600;font-size:14px;color:var(--muted)}
+details.panel2[open]>summary{margin-bottom:8px}
 .dim{color:var(--dim)}
 .small{font-size:13px}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}

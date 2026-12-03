@@ -559,31 +559,30 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
 
 <div class="panel">
   <h3>Шаг 1. Выберите, где живёт клиент</h3>
-  <p class="dim small"><strong>А. Клиент на этом же компьютере</strong> — рекомендуемый вариант:
-  клиент сам запускает прослойку, сеть и пароли не нужны.</p>
+  <p class="dim small"><strong>Клиент на этом же компьютере</strong> — обычный случай.
+  Он сам запускает прослойку, сеть и пароли не нужны.</p>
   <pre class="code">{esc(stdio_json)}</pre>
-  <p class="dim small"><strong>Б. Клиент на другом устройстве или в облаке</strong> — соединение
-  по сети. Нужен логин приложения с правами администратора.</p>
-  <pre class="code">{esc(http_json)}</pre>
-  <p class="dim small">Строку для заголовка <code>Authorization</code> считают так (macOS и Linux):</p>
-  <pre class="code">printf 'логин:пароль' | base64</pre>
-  <p class="dim small">Подставьте вместо <code>логин:пароль</code> свои данные — получится строка вида
-  <code>amFydXBwYTpBbGV4</code>, её и впишите после слова <code>Basic</code>.</p>
+  <details class="panel2">
+    <summary>Клиент на другом устройстве или в облаке</summary>
+    <p class="dim small">Соединение по сети. Нужен логин приложения с правами администратора.</p>
+    <pre class="code">{esc(http_json)}</pre>
+    <p class="dim small">Строку для заголовка <code>Authorization</code> считают так (macOS и Linux):</p>
+    <pre class="code">printf 'логин:пароль' | base64</pre>
+    <p class="dim small">Подставьте вместо <code>логин:пароль</code> свои данные — получится строка вида
+    <code>amFydXBwYTpBbGV4</code>, её и впишите после слова <code>Basic</code>.</p>
+  </details>
 </div>
 
 <div class="panel">
   <h3>Шаг 2. Вставьте блок в файл клиента</h3>
-  <div class="tablewrap"><table class="tbl stack">
-    <thead><tr><th>Клиент</th><th>Файл</th></tr></thead>
-    <tbody>
-      <tr><td data-label="Клиент">Claude Desktop</td>
-          <td data-label="Файл"><code>~/Library/Application Support/Claude/claude_desktop_config.json</code></td></tr>
-      <tr><td data-label="Клиент">Claude Desktop (Windows)</td>
-          <td data-label="Файл"><code>%APPDATA%\\Claude\\claude_desktop_config.json</code></td></tr>
-      <tr><td data-label="Клиент">Cursor</td>
-          <td data-label="Файл"><code>.cursor/mcp.json</code> в папке проекта</td></tr>
-    </tbody>
-  </table></div>
+  <div class="cmdlist">
+    <div class="cmd"><div class="hd"><strong>Claude Desktop</strong></div>
+      <div class="dim"><code class="path">~/Library/Application Support/Claude/claude_desktop_config.json</code></div></div>
+    <div class="cmd"><div class="hd"><strong>Claude Desktop на Windows</strong></div>
+      <div class="dim"><code class="path">%APPDATA%\\Claude\\claude_desktop_config.json</code></div></div>
+    <div class="cmd"><div class="hd"><strong>Cursor</strong></div>
+      <div class="dim"><code class="path">.cursor/mcp.json</code> в папке проекта</div></div>
+  </div>
   <p class="dim small">После вставки перезапустите клиент. Если в файле уже есть ключ
   <code>mcpServers</code>, добавьте внутрь него только значение <code>booksvc</code>, а не второй
   такой же блок целиком.</p>
