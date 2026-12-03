@@ -78,6 +78,7 @@ def cmd_index(args) -> int:
 def cmd_serve(args) -> int:
     from .web import serve
     cfg = cfgmod.load(Path(args.config).expanduser())
+    db.init(cfg.paths.db).close()   # схема и миграции при каждом старте
     serve(cfg, host=args.host, port=args.port)
     return 0
 
