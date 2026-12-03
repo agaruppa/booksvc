@@ -117,6 +117,11 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent);
 .btn.ghost{background:var(--surface);color:var(--fg);border-color:var(--border)}
 .btn.ghost:hover{background:var(--surface-2);filter:none}
 .btn.sm,.btn.small{padding:8px 13px;font-size:13.5px;border-radius:10px}
+pre.code{white-space:pre-wrap;word-break:break-word;overflow-x:auto;max-width:100%;margin:8px 0;
+  background:var(--surface-2);border:1px solid var(--border);border-radius:12px;padding:12px 14px;
+  font:12.5px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.92em;overflow-wrap:anywhere}
+.tbl td,.tbl th{overflow-wrap:anywhere}
 
 /* grid */
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:22px 18px}

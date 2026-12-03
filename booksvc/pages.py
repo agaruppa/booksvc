@@ -716,11 +716,16 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
                     detail = str(err["message"])
                 elif isinstance(err, str):
                     detail = err
+            if obj is None:
+                detail = ""
             detail = " ".join(detail.split())[:300]
             hint = ""
             if exc.code in (404, 405, 501):
                 hint = " Похоже, сервер запущен без поддержки эмбеддингов (llama-server без --embeddings, Ollama без модели и т. п.)."
-            return _bad("search", f"Сервер ответил {exc.code}: {detail}{hint}")
+            if not detail:
+                hint += " Тело ответа пустое или не JSON — сервер не принял запрос по этому адресу."
+            return _bad("search", f"{url} → ответ {exc.code}."
+                                 + (f" {detail}" if detail else "") + hint)
         except Exception as exc:  # noqa: BLE001
             return _bad("search", f"Не достучался: {exc}")
         vec = None
