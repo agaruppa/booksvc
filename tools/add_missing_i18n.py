@@ -36,13 +36,13 @@ T = {
    "fr": "Les livres sont convertis sur cet ordinateur par le code du service. Rien n'est envoyé, aucun service en ligne ni compte n'est nécessaire.",
    "pt": "Os livros são convertidos neste mesmo computador pelo código do próprio serviço. Nada é enviado; nenhum serviço on-line ou conta é necessário.",
    "zh": "图书在本机由服务自身的代码转换。不会发送到任何地方，无需在线服务或账号。"},
- "Необязательно. Сторонняя программа Calibre — только если нужны mobi/azw3. Пусто — работает встроенный конвертер.": {
-   "en": "Optional. External Calibre — only if you need mobi/azw3. Empty — the built-in converter is used.",
-   "de": "Optional. Externes Calibre — nur wenn mobi/azw3 benötigt wird. Leer — der eingebaute Konverter arbeitet.",
-   "es": "Opcional. Calibre externo — solo si necesita mobi/azw3. Vacío — se usa el convertidor integrado.",
-   "fr": "Facultatif. Calibre externe — uniquement pour mobi/azw3. Vide — le convertisseur intégré est utilisé.",
-   "pt": "Opcional. Calibre externo — apenas se precisar de mobi/azw3. Vazio — usa o conversor integrado.",
-   "zh": "可选。外部 Calibre — 仅在需要 mobi/azw3 时使用。留空则使用内置转换器。"},
+ "Необязательно. Если программа есть, включится mobi/azw3; пусто — только встроенные форматы.": {
+   "en": "Optional. If present, mobi/azw3 are enabled; empty — built-in formats only.",
+   "de": "Optional. Falls vorhanden, werden mobi/azw3 aktiviert; leer — nur integrierte Formate.",
+   "es": "Opcional. Si existe, se activan mobi/azw3; vacío — solo formatos integrados.",
+   "fr": "Facultatif. Si présent, mobi/azw3 sont activés ; vide — formats intégrés uniquement.",
+   "pt": "Opcional. Se existir, mobi/azw3 ficam ativos; vazio — apenas formatos integrados.",
+   "zh": "可选。如果程序存在，将启用 mobi/azw3；留空——仅内置格式。"},
  "Встроенно поддерживается: fb2, epub → epub, kepub, html, txt, md, docx, pdf. PDF получается с кириллицей (встроенный шрифт DejaVu, ISO A5).": {
    "en": "Built-in support: fb2, epub → epub, kepub, html, txt, md, docx, pdf. PDF keeps Cyrillic (embedded DejaVu font, ISO A5).",
    "de": "Eingebaut: fb2, epub → epub, kepub, html, txt, md, docx, pdf. PDF behält Kyrillisch (eingebettete DejaVu-Schrift, ISO A5).",

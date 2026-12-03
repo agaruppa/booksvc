@@ -183,10 +183,10 @@ def run(cfg) -> dict:
     checks = {
         "python": check_python(),
         "fts5": check_fts5(),
-        "library": check_readable(cfg.paths.calibre_library, "библиотека (read-only)"),
+        "library": check_readable(cfg.paths.library, "библиотека (read-only)"),
         "extra_root": check_writable(cfg.paths.library_extra, "library-extra"),
         "state_dir": check_writable(cfg.paths.state, "каталог состояния"),
-        "metadata_db": check_metadata_db(cfg.paths.calibre_library),
+        "metadata_db": check_metadata_db(cfg.paths.library),
         "index": check_index(cfg.paths.db),
         "embeddings": check_embeddings(cfg.embeddings.url if cfg.embeddings.enabled else None),
         "ebook_convert": check_ebook_convert(cfg.convert.ebook_convert),

@@ -291,7 +291,7 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
         body = f"""
 <div class="panel">
   <h2 style="margin-top:0">Где лежит библиотека</h2>
-  {_col("calibre_library", "Каталог Calibre (основной)", p.calibre_library or "", hint="Путь к папке с книгами; metadata.db используется один раз при миграции.", placeholder="/Users/me/Calibre Library", browse=True)}
+  {_col("library", "Каталог библиотеки (основной)", p.library or "", hint="Путь к папке с книгами. Сетевой диск, NAS или синхронизированная облачная папка — просто путь. Файл metadata.db, если он есть в папке, читается один раз при первом индексировании.", placeholder="/Volumes/Books", browse=True)}
   {_col("library_extra", "Дополнительный каталог", p.library_extra or "", hint="Любая папка с книгами — индексируется вторым корнем. Пусто — ~/.booksvc/library-extra.", browse=True)}
   {_col("intake", "Папки приёма (по одной в строке)", list(p.intake or []), hint="Всё, что сюда положить, попадёт в очередь принятия. «Обзор…» дописывает строку.", browse=True)}
 </div>
@@ -447,7 +447,7 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
         _col("cache_max_mb", "Предел кэша, МБ", cv.cache_max_mb, typ="number"))}
   <div class="note"><b>Встроенный, локальный, без интернета</b><br>
   Книги конвертируются на этом же компьютере собственным кодом сервиса. Ничего никуда не отправляется, онлайн-сервисы и аккаунты не нужны.</div>
-  {_col("ebook_convert", "Путь к ebook-convert", cv.ebook_convert or "", hint="Необязательно. Сторонняя программа Calibre — только если нужны mobi/azw3. Пусто — работает встроенный конвертер.")}
+  {_col("ebook_convert", "Внешний конвертер mobi/azw3", cv.ebook_convert or "", hint="Необязательно. Если программа есть, включится mobi/azw3; пусто — только встроенные форматы.")}
   <p class="dim small">Встроенно поддерживается: fb2, epub → epub, kepub, html, txt, md, docx, pdf. PDF получается с кириллицей (встроенный шрифт DejaVu, ISO A5).</p>
 </div>
 """
@@ -728,14 +728,14 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
 
     @app.post("/settings/library")
     def settings_library():
-        cal = (request.form.get("calibre_library") or "").strip()
+        lib = (request.form.get("library") or request.form.get("calibre_library") or "").strip()  # второе — старое имя поля
         extra = (request.form.get("library_extra") or "").strip()
         intake_raw = (request.form.get("intake") or "").strip()
         intake = [x.strip() for x in intake_raw.splitlines() if x.strip()]
         fmts = request.form.getlist("formats") or list(cfg.index.formats)
         fmts = [x for chunk in fmts
                 for x in str(chunk).replace(";", ",").split(",") if x.strip()]
-        paths = {"calibre_library": cal, "library_extra": extra, "intake": intake}
+        paths = {"library": lib, "library_extra": extra, "intake": intake}
         index = {
             "formats": [f.lower().lstrip(".") for f in fmts],
             "chunk_size": _form_int("chunk_size", cfg.index.chunk_size),

@@ -14,7 +14,7 @@ PRAGMA synchronous=NORMAL;
 
 CREATE TABLE IF NOT EXISTS books (
     id        INTEGER PRIMARY KEY,
-    src       TEXT NOT NULL,            -- calibre | extra
+    src       TEXT NOT NULL,            -- library | extra
     dir       TEXT NOT NULL,            -- каталог книги (абсолютный)
     rel       TEXT,                     -- путь внутри корня (для сверки с metadata.db)
     title     TEXT,
@@ -124,6 +124,11 @@ def _migrate(conn: sqlite3.Connection) -> None:
         for col, decl in cols.items():
             if col not in have:
                 conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {decl}")
+    # старое имя источника: src='calibre' → 'library'
+    try:
+        conn.execute("UPDATE books SET src='library' WHERE src='calibre'")
+    except sqlite3.Error:
+        pass
 
 
 def stats(conn: sqlite3.Connection) -> dict:

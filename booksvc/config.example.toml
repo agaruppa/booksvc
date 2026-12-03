@@ -15,8 +15,8 @@ password = ""
 
 [paths]
 state = "~/.booksvc"                       # индекс, обложки, кеш, логи, журнал
-calibre_library = ""                       # папка с metadata.db и книгами (можно оставить пусто)
-library_extra = "~/.booksvc/library-extra" # корень для книг вне Calibre
+library = ""                            # папка с книгами (можно оставить пусто)
+library_extra = "~/.booksvc/library-extra"  # второй корень, если книги лежат отдельно
 intake = ["~/.booksvc/inbox"]              # папки-приёмники: сюда кладут новые файлы
 
 [index]

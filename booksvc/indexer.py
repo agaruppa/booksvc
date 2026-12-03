@@ -119,11 +119,11 @@ def index_root(
         log(f"[{src}] корень недоступен: {root}")
         return prog
 
-    cal_meta: dict[str, dict] = {}
+    lib_meta: dict[str, dict] = {}
     mdb = root / "metadata.db"
-    if src == "calibre" and mdb.exists():
-        cal_meta = metadata.load(mdb)
-        log(f"[{src}] metadata.db: {len(cal_meta)} записей")
+    if src == "library" and mdb.exists():
+        lib_meta = metadata.load(mdb)
+        log(f"[{src}] metadata.db: {len(lib_meta)} записей")
 
     dirs = _book_dirs(root, formats)
     if limit:
@@ -140,7 +140,7 @@ def index_root(
     sizes = cfg.index.cover_sizes
     for n, d in enumerate(dirs, 1):
         try:
-            _index_dir(conn, d, root, src, cfg, cal_meta, sizes, prog)
+            _index_dir(conn, d, root, src, cfg, lib_meta, sizes, prog)
         except Exception as exc:  # один сбойный каталог не валит проход
             prog.failed += 1
             log(f"[{src}] ошибка {d}: {exc}")
@@ -162,7 +162,7 @@ def _index_dir(
     root: Path,
     src: str,
     cfg,
-    cal_meta: dict[str, dict],
+    lib_meta: dict[str, dict],
     sizes,
     prog: Progress,
 ) -> None:
@@ -200,7 +200,7 @@ def _index_dir(
     meta = best.meta
     source = best.source if _score(meta) else "none"
 
-    cm = cal_meta.get(rel) if rel else None
+    cm = lib_meta.get(rel) if rel else None
     if cm and (not meta.title or not meta.authors):
         meta.title = meta.title or cm.get("title")
         if not meta.authors:

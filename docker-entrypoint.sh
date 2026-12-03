@@ -17,7 +17,7 @@ src = re.sub(r'(?m)^port = \d+', "port = %s" % port, src, count=1)
 src = re.sub(r'(?m)^hosts = \[.*\]', 'hosts = ["0.0.0.0"]', src, count=1)
 lib = os.environ.get("BOOKSVC_LIBRARY", "")
 if lib:
-    src = re.sub(r'(?m)^calibre_library = .*$', 'calibre_library = "%s"' % lib, src, count=1)
+    src = re.sub(r'(?m)^library = .*$', 'library = "%s"' % lib, src, count=1)
 open(out, "w", encoding="utf-8").write(src)
 PY
 fi

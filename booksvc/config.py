@@ -32,7 +32,7 @@ def _expand_one(value, default=None):
 class Paths:
     state: Path
     config: Path | None = None
-    calibre_library: Path | None = None
+    library: Path | None = None
     library_extra: Path | None = None
     intake: list[Path] = field(default_factory=list)
 
@@ -195,7 +195,7 @@ def _example_text() -> str:
         "# «Books Online» — конфигурация\n"
         "[paths]\n"
         'state = "~/.booksvc"\n'
-        'calibre_library = ""\n'
+        'library = ""\n'
         'library_extra = ""\n'
         "intake = []\n"
         "\n[server]\n"
@@ -221,7 +221,9 @@ def load(path: Path | str | None = None, create_if_missing: bool = False) -> Con
             raw = tomllib.load(fh)
     pths = raw.get("paths", {})
     state = _expand(pths["state"]) if pths.get("state") else default_state_dir()
-    cal = pths.get("calibre_library", raw.get("calibre_library"))
+    lib = pths.get("library") or raw.get("library")
+    if not lib:  # старое имя ключа, оставлено для совместимости
+        lib = pths.get("calibre_library") or raw.get("calibre_library")
     extra = pths.get("library_extra", raw.get("library_extra"))
     intake = pths.get("intake") or []
     if isinstance(intake, str):
@@ -241,7 +243,7 @@ def load(path: Path | str | None = None, create_if_missing: bool = False) -> Con
         paths=Paths(
             state=state,
             config=p,
-            calibre_library=_expand_one(cal),
+            library=_expand_one(lib),
             library_extra=_expand_one(extra, state / "library-extra"),
             intake=[_expand(x) for x in intake],
         ),
@@ -336,7 +338,7 @@ def save_sections(cfg: "Config", sections: dict, top: dict | None = None) -> Pat
     """Слить изменения в raw-словарь конфига, атомарно записать файл и обновить cfg.
 
     sections: {"server": {"port": 8091}, "index": {...}} — значения уже приведены к типам.
-    top: изменения ключей верхнего уровня (calibre_library, library_extra, intake).
+    top: изменения ключей верхнего уровня (library, library_extra, intake).
     """
     raw = copy.deepcopy(cfg.raw or {})
     for name, values in (sections or {}).items():
@@ -345,6 +347,8 @@ def save_sections(cfg: "Config", sections: dict, top: dict | None = None) -> Pat
         raw[name] = cur
     for k, v in (top or {}).items():
         raw[k] = v
+    if "library" in (top or {}):
+        raw.pop("calibre_library", None)  # старое имя ключа больше не пишем
     text = dump_toml(raw)
     target = Path(cfg.paths.config) if cfg.paths.config else find_config()
     tmp = target.with_suffix(target.suffix + ".tmp")

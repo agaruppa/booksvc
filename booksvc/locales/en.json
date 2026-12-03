@@ -50,7 +50,6 @@
   "Адреса прослушивания": "Listen addresses",
   "Акцентный цвет (HEX)": "Accent colour (HEX)",
   "База": "Database",
-  "Без Calibre доступны: epub, kepub, html, txt, md, docx, pdf.": "Without Calibre these are available: epub, kepub, html, txt, md, docx, pdf.",
   "Без шифрования": "No encryption",
   "Библиотека": "Library",
   "Быстрая настройка": "Quick setup",
@@ -94,7 +93,6 @@
   "Как": "How",
   "Как в системе": "Follow the system",
   "Карточка книги по id: метаданные, форматы, ссылки на скачивание.": "Book card by id: metadata, formats, download links.",
-  "Каталог Calibre (основной)": "Calibre folder (main)",
   "Каталог:": "Folder:",
   "Клиент на другом устройстве или в облаке": "Client on another device or in the cloud",
   "Клиент на этом же компьютере": "Client on this same computer",
@@ -138,7 +136,6 @@
   "Не удалось прочитать каталог": "Could not read directory",
   "Недавно добавленные": "Recently added",
   "Необязательно. Если программа есть, включится mobi/azw3; пусто — только встроенные форматы.": "Optional. If present, mobi/azw3 are enabled; empty — built-in formats only.",
-  "Необязательно. Сторонняя программа Calibre — только если нужны mobi/azw3. Пусто — работает встроенный конвертер.": "Optional. External Calibre — only if you need mobi/azw3. Empty — the built-in converter is used.",
   "Нет сети": "No connection",
   "Ничего не найдено.": "Nothing found.",
   "Новый пароль": "New password",
@@ -317,5 +314,7 @@
   "— обычный случай.\n  Он сам запускает прослойку, сеть и пароли не нужны.": "— the usual case.\n  It starts the bridge itself; no network or passwords needed.",
   "логин": "login",
   "пароль": "password",
+  "Каталог библиотеки (основной)": "Library folder (main)",
+  "Внешний конвертер mobi/azw3": "External mobi/azw3 converter",
   "СТРОКА_ИЗ_ШАГА_2": "STRING_FROM_STEP_2"
 }

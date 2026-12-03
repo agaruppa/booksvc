@@ -43,7 +43,6 @@
   "Адреса прослушивания": "Listen-Adressen",
   "Акцентный цвет (HEX)": "Akzentfarbe (HEX)",
   "База": "Datenbank",
-  "Без Calibre доступны: epub, kepub, html, txt, md, docx, pdf.": "Ohne Calibre verfügbar: epub, kepub, html, txt, md, docx, pdf.",
   "Без шифрования": "Ohne Verschlüsselung",
   "Библиотека": "Bibliothek",
   "Быстрая настройка": "Schnelleinrichtung",
@@ -84,7 +83,6 @@
   "Итог": "Ergebnis",
   "Как": "Wie",
   "Как в системе": "Wie im System",
-  "Каталог Calibre (основной)": "Calibre-Ordner (Haupt)",
   "Каталог:": "Ordner:",
   "Книг в базе:": "Bücher in der Datenbank:",
   "Книг на страницу": "Bücher pro Seite",
@@ -124,7 +122,6 @@
   "Не удалось прочитать каталог": "Verzeichnis nicht lesbar",
   "Недавно добавленные": "Kürzlich hinzugefügt",
   "Необязательно. Если программа есть, включится mobi/azw3; пусто — только встроенные форматы.": "Optional. Falls vorhanden, werden mobi/azw3 aktiviert; leer — nur integrierte Formate.",
-  "Необязательно. Сторонняя программа Calibre — только если нужны mobi/azw3. Пусто — работает встроенный конвертер.": "Optional. Externes Calibre — nur wenn mobi/azw3 benötigt wird. Leer — der eingebaute Konverter arbeitet.",
   "Нет сети": "Keine Verbindung",
   "Ничего не найдено.": "Nichts gefunden.",
   "Новый пароль": "Neues Passwort",
@@ -274,5 +271,7 @@
   "— или тот, что выдаёт": "— oder den, den ausgibt",
   "логин": "Login (Benutzer)",
   "пароль": "Passwort",
+  "Каталог библиотеки (основной)": "Bibliotheksordner (Haupt)",
+  "Внешний конвертер mobi/azw3": "Externer Konverter für mobi/azw3",
   "СТРОКА_ИЗ_ШАГА_2": "ZEICHENKETTE_AUS_SCHRITT_2"
 }

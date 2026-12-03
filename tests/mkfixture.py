@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Собирает тестовую библиотеку в стиле Calibre: Автор/Название (id)/файлы + metadata.db."""
+"""Собирает тестовую библиотеку: Автор/Название (id)/файлы + metadata.db."""
 import sqlite3, shutil, sys
 from pathlib import Path
 

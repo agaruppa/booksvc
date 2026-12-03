@@ -50,13 +50,14 @@ def cmd_index(args) -> int:
     cfg = cfgmod.load(Path(args.config).expanduser())
     idb, jconn = _open(cfg)
     roots = []
-    if not args.only or args.only == "calibre":
-        roots.append(("calibre", cfg.paths.calibre_library))
-    if not args.only or args.only == "extra":
+    only = "library" if args.only == "calibre" else args.only  # старое имя режима
+    if not only or only == "library":
+        roots.append(("library", cfg.paths.library))
+    if not only or only == "extra":
         roots.append(("extra", cfg.paths.library_extra))
     roots = [(src, r) for src, r in roots if r is not None]
     if not roots:
-        print("не задана ни одна библиотека в конфиге: paths.calibre_library / paths.library_extra",
+        print("не задана ни одна библиотека в конфиге: paths.library / paths.library_extra",
               file=sys.stderr)
         return 2
 
@@ -141,7 +142,7 @@ def main(argv=None) -> int:
     d.set_defaults(fn=cmd_doctor)
 
     i = sub.add_parser("index", help="индексация")
-    i.add_argument("--only", choices=["calibre", "extra"])
+    i.add_argument("--only", choices=["library", "extra", "calibre"], help="library | extra (calibre — старое имя)")
     i.add_argument("--limit", type=int)
     i.add_argument("--full", action="store_true", help="переиндексировать всё")
     i.set_defaults(fn=cmd_index)
