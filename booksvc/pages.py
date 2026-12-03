@@ -516,8 +516,8 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
                     "args": ["-m", "booksvc.mcp"],
                     "env": {
                         "BOOKSVC_URL": local_url,
-                        "BOOKSVC_USER": "логин",
-                        "BOOKSVC_PASS": "пароль",
+                        "BOOKSVC_USER": tr("логин"),
+                        "BOOKSVC_PASS": tr("пароль"),
                     },
                 }
             }
@@ -527,7 +527,7 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
                 "booksvc": {
                     "type": "http",
                     "url": remote_url,
-                    "headers": {"Authorization": "Basic СТРОКА_ИЗ_ШАГА_2"},
+                    "headers": {"Authorization": "Basic " + tr("СТРОКА_ИЗ_ШАГА_2")},
                 }
             }
         }, ensure_ascii=False, indent=2)
@@ -567,7 +567,7 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
     <p class="dim small">Соединение по сети. Нужен логин приложения с правами администратора.</p>
     <pre class="code">{esc(http_json)}</pre>
     <p class="dim small">Строку для заголовка <code>Authorization</code> считают так (macOS и Linux):</p>
-    <pre class="code">printf 'логин:пароль' | base64</pre>
+    <pre class="code">{tr("printf 'логин:пароль' | base64")}</pre>
     <p class="dim small">Подставьте вместо <code>логин:пароль</code> свои данные — получится строка вида
     <code>amFydXBwYTpBbGV4</code>, её и впишите после слова <code>Basic</code>.</p>
   </details>
