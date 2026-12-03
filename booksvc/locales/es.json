@@ -248,5 +248,7 @@
  "фмт": "fmt",
  "фоновые задачи": "tareas en segundo plano",
  "эмбеддинги выключены в конфиге": "los embeddings están desactivados en la configuración",
- "— или тот, что выдаёт": "— o el que imprime"
+ "— или тот, что выдаёт": "— o el que imprime",
+ "Новый пароль": "Contraseña nueva",
+ "Удалить пользователя": "Eliminar usuario"
 }

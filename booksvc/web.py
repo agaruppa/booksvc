@@ -978,7 +978,7 @@ def serve(cfg, host: str | None = None, port: int | None = None) -> None:
         trusted = os.environ.get("BOOKSVC_TRUSTED_PROXY") or (
             "127.0.0.1" if host in ("0.0.0.0", "127.0.0.1") else host)
         listen = [f"{h}:{port}" for h in hosts]
-        bind = dict(app=app, threads=8, ident="booksvc",
+        bind = dict(app=app, threads=16, ident="booksvc",
                     trusted_proxy=trusted, trusted_proxy_count=1,
                     trusted_proxy_headers={"x-forwarded-for", "x-forwarded-proto", "x-forwarded-host"},
                     clear_untrusted_proxy_headers=True)

@@ -340,6 +340,7 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
         rows = list_users(dbc())
         role_title = {"admin": "Администратор", "user": "Читатель"}
         tr_rows = []
+        ask = tr("Удалить пользователя")
         for u in rows:
             name = esc(u["name"])
             role = u["role"]
@@ -348,14 +349,14 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
                 for r in ("user", "admin")
             )
             tr_rows.append(f"""<tr>
-  <td data-label="Логин"><strong>{name}</strong>{' <span class="dim small">(вы)</span>' if u.get("is_self") else ''}</td>
-  <td data-label="Права"><form method="post" action="/settings/users/update" class="inline">
+  <td data-label="{tr('Логин')}"><strong>{name}</strong>{' <span class="dim small">(вы)</span>' if u.get("is_self") else ''}</td>
+  <td data-label="{tr('Права')}"><form method="post" action="/settings/users/update" class="inline">
       <input type="hidden" name="name" value="{name}">
       <select name="role">{sel}</select>
-      <input type="password" name="password" placeholder="новый пароль (необязательно)" autocomplete="new-password">
+      <input type="password" name="password" placeholder="{tr('Новый пароль')}" autocomplete="new-password">
       <button class="btn small" type="submit">Применить</button>
     </form></td>
-  <td data-label="Действие" class="right"><form method="post" action="/settings/users/delete" class="inline" onsubmit="return confirm('Удалить пользователя {name}?')">
+  <td data-label="{tr('Действие')}" class="right"><form method="post" action="/settings/users/delete" class="inline" onsubmit="return confirm('{ask}: {name}?')">
       <input type="hidden" name="name" value="{name}">
       <button class="btn ghost small" type="submit">Удалить</button>
     </form></td>

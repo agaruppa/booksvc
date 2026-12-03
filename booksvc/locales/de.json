@@ -248,5 +248,7 @@
  "фмт": "fmt",
  "фоновые задачи": "Hintergrundaufgaben",
  "эмбеддинги выключены в конфиге": "Embeddings sind in der Konfiguration deaktiviert",
- "— или тот, что выдаёт": "— oder den, den ausgibt"
+ "— или тот, что выдаёт": "— oder den, den ausgibt",
+ "Новый пароль": "Neues Passwort",
+ "Удалить пользователя": "Benutzer löschen"
 }

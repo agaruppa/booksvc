@@ -248,5 +248,7 @@
  "фмт": "fmt",
  "фоновые задачи": "background jobs",
  "эмбеддинги выключены в конфиге": "embeddings are off in the config",
- "— или тот, что выдаёт": "— or the one printed by"
+ "— или тот, что выдаёт": "— or the one printed by",
+ "Новый пароль": "New password",
+ "Удалить пользователя": "Delete user"
 }
