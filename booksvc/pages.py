@@ -14,7 +14,7 @@ from flask import redirect, request, url_for
 
 from . import __version__, mail
 from .config import DEFAULT_FORMATS, save_sections, save_smtp
-from .i18n import tr
+from .i18n import get_language, tr
 from .mcp import TOOLS as MCP_TOOLS
 
 COPY_JS = """
@@ -22,7 +22,7 @@ COPY_JS = """
   document.querySelectorAll('.panel pre.code').forEach(function(pre){
     var wrap=document.createElement('div'); wrap.className='codewrap';
     pre.parentNode.insertBefore(wrap,pre); wrap.appendChild(pre);
-    var b=document.createElement('button'); b.type='button'; b.className='copybtn'; b.textContent='Копировать';
+    var L=(window.BS_COPY||{}); var b=document.createElement('button'); b.type='button'; b.className='copybtn'; b.textContent=L.copy||'Copy';
     b.addEventListener('click', function(){
       var tx=pre.innerText;
       var ok=false;
@@ -36,8 +36,8 @@ COPY_JS = """
         try { ok=document.execCommand('copy'); } catch(e) { ok=false; }
         document.body.removeChild(ta);
       }
-      b.textContent = ok ? 'Скопировано' : 'Выделите вручную';
-      setTimeout(function(){ b.textContent='Копировать'; }, 1600);
+      b.textContent = ok ? (L.done||'Copied') : (L.manual||'Select manually');
+      setTimeout(function(){ b.textContent=L.copy||'Copy'; }, 1600);
     });
     wrap.appendChild(b);
   });
@@ -609,6 +609,7 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
   затрагивают библиотеку: переиндексация, приём папки, скачивание файла.</p>
   <div class="cmdlist">{''.join(rows)}</div>
 </div>
+<script>window.BS_COPY = {_json.dumps({"copy": tr("Копировать"), "done": tr("Скопировано"), "manual": tr("Выделите вручную")}, ensure_ascii=False)};</script>
 <script>{COPY_JS}</script>
 """
         return body
@@ -764,7 +765,7 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
         user = (request.form.get("user") or "").strip()
         password = request.form.get("password") or ""
         if not user:
-            return _bad("mcp", "Укажите логин приложения — по нему проверяется доступ к данным")
+            return _bad("mcp", tr("Укажите логин приложения — по нему проверяется доступ к данным"))
         port = cfg.server.port or 8095
         base = f"http://127.0.0.1:{port}"
         env = dict(os.environ)
@@ -772,6 +773,7 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
             "BOOKSVC_URL": base,
             "BOOKSVC_USER": user,
             "BOOKSVC_PASS": password,
+            "BOOKSVC_LANG": get_language(),
             "PYTHONIOENCODING": "utf-8",
         })
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -791,9 +793,9 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
                 env=env, cwd=root,
             )
         except subprocess.TimeoutExpired:
-            return _bad("mcp", "Прослойка не ответила за 30 секунд — сервер занят или не запущен")
+            return _bad("mcp", tr("Прослойка не ответила за 30 секунд — сервер занят или не запущен"))
         except Exception as exc:  # noqa: BLE001
-            return _bad("mcp", f"Не удалось запустить прослойку: {exc}")
+            return _bad("mcp", tr("Не удалось запустить прослойку: {err}", err=exc))
 
         out = {}
         for line in (proc.stdout or "").splitlines():
@@ -808,18 +810,18 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
                 out[msg["id"]] = msg
         if not out:
             tail = " ".join((proc.stderr or proc.stdout or "пусто").split())[:300]
-            return _bad("mcp", f"Прослойка не ответила: {tail or 'пусто'}")
+            return _bad("mcp", tr("Прослойка не ответила: {err}", err=tail or tr("пусто")))
         if 1 not in out:
-            return _bad("mcp", "Прослойка не прошла рукопожатие initialize — версия протокола не принята")
+            return _bad("mcp", tr("Прослойка не прошла рукопожатие initialize — версия протокола не принята"))
         n = len(((out.get(2) or {}).get("result") or {}).get("tools") or [])
         if not n:
-            return _bad("mcp", "Рукопожатие прошло, но список команд пуст")
+            return _bad("mcp", tr("Рукопожатие прошло, но список команд пуст"))
         call = out.get(3) or {}
         err = (call.get("error") or {}).get("message") or ""
         if err:
             if "401" in err or "unauthor" in err.lower() or "авториз" in err.lower():
-                return _bad("mcp", f"Команд {n}, но данные недоступны: неверный логин или пароль ({err[:160]})")
-            return _bad("mcp", f"Команд {n}, но проверочный запрос не выполнен: {err[:200]}")
+                return _bad("mcp", tr("Команд {n}, но данные недоступны: неверный логин или пароль ({err})", n=n, err=err[:160]))
+            return _bad("mcp", tr("Команд {n}, но проверочный запрос не выполнен: {err}", n=n, err=err[:200]))
         text = ""
         content = (call.get("result") or {}).get("content") or []
         for part in content:
@@ -829,13 +831,13 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
         try:
             payload = _json.loads(text)
             if isinstance(payload, dict) and payload.get("books") is not None:
-                books = f", книг в индексе: {payload.get('books')}"
+                books = tr(", книг в индексе: {n}", n=payload.get('books'))
         except ValueError:
             pass
         if (call.get("result") or {}).get("isError"):
-            return _bad("mcp", f"Команд {n}, но проверочный запрос вернул ошибку: "
-                               f"{' '.join(text.split())[:200]}")
-        return _saved("mcp", f"Связь есть: клиент получил {n} команд и данные сервера{books}")
+            return _bad("mcp", tr("Команд {n}, но проверочный запрос вернул ошибку: {err}",
+                                  n=n, err=" ".join(text.split())[:200]))
+        return _saved("mcp", tr("Связь есть: клиент получил {n} команд и данные сервера{extra}", n=n, extra=books))
 
 
     @app.post("/settings/emb/test")

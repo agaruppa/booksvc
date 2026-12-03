@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import threading
 from pathlib import Path
@@ -68,6 +69,8 @@ def clear_cache() -> None:
 
 def get_language() -> str:
     code = getattr(_state, "lang", None)
+    if code not in CODES:
+        code = os.environ.get("BOOKSVC_LANG")
     return code if code in CODES else DEFAULT
 
 

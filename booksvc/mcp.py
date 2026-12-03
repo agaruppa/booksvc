@@ -24,7 +24,10 @@ import sys
 import urllib.error
 import urllib.parse
 import urllib.request
+
 from pathlib import Path
+
+from .i18n import tr as _tr
 
 URL = os.environ.get("BOOKSVC_URL", "http://127.0.0.1:8095").rstrip("/")
 USER = os.environ.get("BOOKSVC_USER", "")
@@ -74,12 +77,12 @@ def _request(path: str, method: str = "GET", payload: dict | None = None,
             return resp.read()
     except urllib.error.HTTPError as e:
         body = e.read()[:400].decode("utf-8", "replace")
-        raise RuntimeError(f"HTTP {e.code} на {path}: {body}") from e
+        raise RuntimeError(_tr("HTTP {code} на {path}: {body}", code=e.code,
+                               path=path, body=body)) from e
     except urllib.error.URLError as e:
-        raise RuntimeError(
-            f"сервис недоступен по {URL} ({e.reason}). Проверьте, что он запущен "
-            "и что BOOKSVC_URL указывает на него."
-        ) from e
+        raise RuntimeError(_tr(
+            "сервис недоступен по {url} ({reason}). Проверьте, что он запущен "
+            "и что BOOKSVC_URL указывает на него.", url=URL, reason=e.reason)) from e
 
 
 def _json(path: str, method: str = "GET", payload: dict | None = None,
@@ -134,13 +137,13 @@ def books_download(book_id: int, fmt: str = ""):
     card = _json(f"/api/book/{int(book_id)}")
     files = card.get("files") or []
     if not files:
-        raise RuntimeError(f"у книги {book_id} нет файлов")
+        raise RuntimeError(_tr("у книги {id} нет файлов", id=book_id))
     chosen = files[0]
     if fmt:
         match = [f for f in files if str(f.get("fmt", "")).lower() == fmt.lower()]
         if not match:
-            raise RuntimeError("формата %s нет; доступны: %s" % (
-                fmt, ", ".join(str(f.get("fmt", "")) for f in files)))
+            raise RuntimeError(_tr("формата {fmt} нет; доступны: {list}", fmt=fmt,
+                **{"list": ", ".join(str(f.get("fmt", "")) for f in files)}))
         chosen = match[0]
     raw = _request(f"/download/{chosen['id']}", timeout=600)
     DL_DIR.mkdir(parents=True, exist_ok=True)
