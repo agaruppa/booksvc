@@ -500,6 +500,10 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
         return _form("/settings/mail", body)
 
 
+    def _soft(text):
+        """Мягкие переносы после слэшей, чтобы длинные пути не рвали слово."""
+        return re.sub(r"/(?=[^\s<])", "/<wbr>", text)
+
     def _tab_mcp(cfg):
         port = cfg.server.port or 8095
         local_url = f"http://127.0.0.1:{port}"
@@ -561,11 +565,11 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
   <h3>Шаг 1. Выберите, где живёт клиент</h3>
   <p class="dim small"><strong>Клиент на этом же компьютере</strong> — обычный случай.
   Он сам запускает прослойку, сеть и пароли не нужны.</p>
-  <pre class="code">{esc(stdio_json)}</pre>
+  <pre class="code">{_soft(esc(stdio_json))}</pre>
   <details class="panel2">
     <summary>Клиент на другом устройстве или в облаке</summary>
     <p class="dim small">Соединение по сети. Нужен логин приложения с правами администратора.</p>
-    <pre class="code">{esc(http_json)}</pre>
+    <pre class="code">{_soft(esc(http_json))}</pre>
     <p class="dim small">Строку для заголовка <code>Authorization</code> считают так (macOS и Linux):</p>
     <pre class="code">{tr("printf 'логин:пароль' | base64")}</pre>
     <p class="dim small">Подставьте вместо <code>логин:пароль</code> свои данные — получится строка вида
