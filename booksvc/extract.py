@@ -244,9 +244,9 @@ def parse_epub(path: Path) -> Extracted:
             elif name == "meta":
                 mname = (node.get("name") or "").lower()
                 content = _norm(node.get("content"))
-                if mname == "calibre:series":
+                if mname.endswith(":series"):        # распространённый в epub ключ серии
                     meta.series = content
-                elif mname == "calibre:series_index":
+                elif mname.endswith(":series_index"):
                     meta.series_num = content
 
         if cover_id and cover_id in manifest:
