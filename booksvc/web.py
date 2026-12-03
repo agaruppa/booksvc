@@ -140,6 +140,11 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:
 /* panels */
 .panel{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:22px;box-shadow:var(--shadow)}
 .panel + .panel{margin-top:18px}
+.cmdlist{display:flex;flex-direction:column;gap:2px;margin-top:6px}
+.cmd{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px;padding:7px 0;border-top:1px solid var(--border)}
+.cmd:first-child{border-top:0}
+.cmd code{font-size:13px;white-space:nowrap}
+.cmd .dim{flex:1 1 200px;min-width:0;font-size:13px}
 .dim{color:var(--dim)}
 .small{font-size:13px}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}

@@ -507,12 +507,17 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
         changes = {"books_reindex", "books_intake_scan", "books_download"}
         rows = []
         for name, desc, _params, _req, _fn in MCP_TOOLS:
-            kind = ('<span class="tag err">меняет</span>' if name in changes
-                    else '<span class="tag ok">читает</span>')
+            short = " ".join(str(desc).split())
+            for stop in (". ", " — "):
+                if stop in short:
+                    short = short.split(stop)[0]
+            if len(short) > 78:
+                short = short[:75].rstrip() + "…"
+            mark = (' <span class="tag err">меняет</span>' if name in changes
+                    else "")
             rows.append(
-                f'<tr><td data-label="Команда"><code>{esc(name)}</code></td>'
-                f'<td data-label="Что делает">{esc(desc)}</td>'
-                f'<td data-label="Данные">{kind}</td></tr>'
+                f'<div class="cmd"><code>{esc(name)}</code>'
+                f'<span class="dim">{esc(short)}</span>{mark}</div>'
             )
 
         body = f"""
@@ -575,10 +580,7 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
   <h3>Что умеет</h3>
   <p class="dim small">Полный список — <strong>{len(MCP_TOOLS)}</strong> команд. «Меняет» — такие
   затрагивают библиотеку: переиндексация, приём папки, скачивание файла.</p>
-  <div class="tablewrap"><table class="tbl stack">
-    <thead><tr><th>Команда</th><th>Что делает</th><th>Данные</th></tr></thead>
-    <tbody>{''.join(rows)}</tbody>
-  </table></div>
+  <div class="cmdlist">{''.join(rows)}</div>
 </div>
 """
         return body
