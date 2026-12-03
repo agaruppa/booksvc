@@ -153,7 +153,7 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:
 .cmd .hd{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
 .cmd code{font-size:13px}
 .cmd .dim{display:block;font-size:13px;margin-top:2px}
-.cmd .dim code.path{word-break:break-all;white-space:normal}
+.cmd .dim code.path{word-break:normal;overflow-wrap:anywhere;white-space:normal}
 details.panel2{border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin-top:10px;background:var(--surface)}
 details.panel2>summary{cursor:pointer;font-weight:600;font-size:14px;color:var(--muted)}
 details.panel2[open]>summary{margin-bottom:8px}

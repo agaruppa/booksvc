@@ -577,9 +577,9 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
   <h3>Шаг 2. Вставьте блок в файл клиента</h3>
   <div class="cmdlist">
     <div class="cmd"><div class="hd"><strong>Claude Desktop</strong></div>
-      <div class="dim"><code class="path">~/Library/Application Support/Claude/claude_desktop_config.json</code></div></div>
+      <div class="dim"><code class="path">~/Library/<wbr>Application Support/<wbr>Claude/<wbr>claude_desktop_config.json</code></div></div>
     <div class="cmd"><div class="hd"><strong>Claude Desktop на Windows</strong></div>
-      <div class="dim"><code class="path">%APPDATA%\\Claude\\claude_desktop_config.json</code></div></div>
+      <div class="dim"><code class="path">%APPDATA%\\<wbr>Claude\\<wbr>claude_desktop_config.json</code></div></div>
     <div class="cmd"><div class="hd"><strong>Cursor</strong></div>
       <div class="dim"><code class="path">.cursor/mcp.json</code> в папке проекта</div></div>
   </div>
