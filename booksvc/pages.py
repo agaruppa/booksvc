@@ -71,8 +71,8 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
         rows_html = []
         for r in rows:
             ts = time.strftime("%d.%m %H:%M", time.localtime(r["ts_epoch"])) if "ts_epoch" in r.keys() else (r["ts"] or "")[:16]
-            state = ('<span class="tag ok">отправлено</span>' if r["ok"]
-                     else f'<span class="tag err">{esc((r["error"] or "ошибка")[:70])}</span>')
+            state = ('<span class="tag good">отправлено</span>' if r["ok"]
+                     else f'<span class="tag bad">{esc((r["error"] or "ошибка")[:70])}</span>')
             title = tr("книга #{i}", i=r["book_id"]) if r["book_id"] else (r["subject"] or tr("письмо"))
             rows_html.append(f'<tr><td class="mono small">{esc(ts)}</td><td>{esc(title)}</td>'
                       f'<td class="mono small">{esc(r["to_addr"] or "")}</td>'
@@ -511,9 +511,9 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
             for stop in (". ", " — "):
                 if stop in short:
                     short = short.split(stop)[0]
-            if len(short) > 78:
-                short = short[:75].rstrip() + "…"
-            mark = (' <span class="tag err">меняет</span>' if name in changes
+            if len(short) > 90:
+                short = short[:87].rstrip(" .,;:—-") + "…"
+            mark = (' <span class="tag bad">меняет</span>' if name in changes
                     else "")
             rows.append(
                 f'<div class="cmd"><div class="hd"><code>{esc(name)}</code>{mark}</div>'

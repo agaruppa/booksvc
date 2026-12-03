@@ -197,8 +197,8 @@ th{text-align:left;font-weight:600;color:var(--dim);font-size:12px;text-transfor
 td{padding:10px;border-bottom:1px solid var(--border);vertical-align:top}
 tr:last-child td{border-bottom:none}
 .tag{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600}
-.tag.ok{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
-.tag.err{background:color-mix(in srgb,var(--err) 16%,transparent);color:var(--err)}
+.tag.good{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
+.tag.bad{background:color-mix(in srgb,var(--err) 16%,transparent);color:var(--err)}
 .err{padding:10px 14px;border-radius:10px;margin:0 0 14px;font-size:14.5px;
   border:1px solid color-mix(in srgb,var(--err) 45%,transparent);
   background:color-mix(in srgb,var(--err) 10%,transparent);color:var(--err)}
