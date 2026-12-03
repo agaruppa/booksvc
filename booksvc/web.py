@@ -121,8 +121,8 @@ pre.code{white-space:pre-wrap;word-break:break-word;overflow-x:auto;max-width:10
   background:var(--surface-2);border:1px solid var(--border);border-radius:12px;padding:12px 14px;
   font:12.5px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 .codewrap{position:relative;margin:8px 0}
-.codewrap pre.code{margin:0;padding:38px 12px 12px;white-space:pre;word-break:normal;
-  overflow-x:auto;-webkit-overflow-scrolling:touch;font-size:11.5px}
+.codewrap pre.code{margin:0;padding:38px 12px 12px;white-space:pre-wrap;word-break:break-word;
+  overflow-wrap:anywhere;font-size:11.5px}
 .copybtn{position:absolute;top:8px;right:8px;font:600 11px/1 inherit;padding:6px 10px;
   border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--muted);
   cursor:pointer}
