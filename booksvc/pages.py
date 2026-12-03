@@ -5,6 +5,7 @@ import platform
 import re
 import time
 from pathlib import Path
+from urllib.parse import quote
 
 from flask import redirect, request, url_for
 
@@ -216,10 +217,10 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
         return f'<div class="tabs">{links}</div>'
 
     def _saved(tab, text="Сохранено"):
-        return redirect(f"/settings?tab={tab}&ok={text}")
+        return redirect(f"/settings?tab={tab}&ok={quote(text, safe='')}")
 
     def _bad(tab, text):
-        return redirect(f"/settings?tab={tab}&err={text}")
+        return redirect(f"/settings?tab={tab}&err={quote(text, safe='')}")
 
     def _col(name, label, value, *, typ="text", hint="", placeholder="", width="", browse=False):
         style = f' style="max-width:{width}"' if width else ""
@@ -347,14 +348,14 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
                 for r in ("user", "admin")
             )
             tr_rows.append(f"""<tr>
-  <td><strong>{name}</strong>{' <span class="dim small">(вы)</span>' if u.get("is_self") else ''}</td>
-  <td><form method="post" action="/settings/users/update" class="inline">
+  <td data-label="Логин"><strong>{name}</strong>{' <span class="dim small">(вы)</span>' if u.get("is_self") else ''}</td>
+  <td data-label="Права"><form method="post" action="/settings/users/update" class="inline">
       <input type="hidden" name="name" value="{name}">
       <select name="role">{sel}</select>
-      <input type="password" name="password" placeholder="новый пароль (необязательно)" autocomplete="new-password" style="max-width:260px">
+      <input type="password" name="password" placeholder="новый пароль (необязательно)" autocomplete="new-password">
       <button class="btn small" type="submit">Применить</button>
     </form></td>
-  <td class="right"><form method="post" action="/settings/users/delete" class="inline" onsubmit="return confirm('Удалить пользователя {name}?')">
+  <td data-label="Действие" class="right"><form method="post" action="/settings/users/delete" class="inline" onsubmit="return confirm('Удалить пользователя {name}?')">
       <input type="hidden" name="name" value="{name}">
       <button class="btn ghost small" type="submit">Удалить</button>
     </form></td>
@@ -363,7 +364,7 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
 <div class="panel">
   <h2 style="margin-top:0">Пользователи и права</h2>
   <p class="dim small">Администратор видит и меняет все настройки. Читатель — только библиотека, поиск, книга и почта. Логин из вкладки «Сервер» всегда остаётся администратором.</p>
-  <div class="tablewrap"><table class="grid">
+  <div class="tablewrap"><table class="tbl stack">
     <thead><tr><th>Логин</th><th>Права</th><th class="right">Действие</th></tr></thead>
     <tbody>{''.join(tr_rows) or '<tr><td colspan="3" class="dim">Пока только встроенный администратор.</td></tr>'}</tbody>
   </table></div>
@@ -552,7 +553,7 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
                 f'<td class="dim small">{esc(c.get("detail", ""))}</td></tr>'
                 for name, c in (res.get("checks") or {}).items()
             )
-            checks = f'<table class="grid"><tr><th>Проверка</th><th>Итог</th><th>Подробности</th></tr>{rows}</table>'
+            checks = f'<table class="tbl"><tr><th>Проверка</th><th>Итог</th><th>Подробности</th></tr>{rows}</table>'
             note = f'<p class="dim small">{esc(str(res.get("summary", "")))}</p>'
         except Exception as exc:  # noqa: BLE001
             checks = f'<div class="note err">Проверка не запустилась: {esc(str(exc))}</div>'
@@ -560,7 +561,7 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
 <div class="panel">
   <h2 style="margin-top:0">О сервисе</h2>
   <p class="dim small">Версия {__version__} · Python {esc(platform.python_version())} · {esc(platform.system())}</p>
-  <table class="grid">
+  <table class="tbl">
     <tr><th>Состояние</th><td><code>{esc(str(cfg.paths.state))}</code></td></tr>
     <tr><th>База</th><td><code>{esc(str(cfg.paths.db))}</code></td></tr>
     <tr><th>Конфиг</th><td><code>{esc(str(cfg.paths.config or ''))}</code></td></tr>
@@ -702,10 +703,25 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
             with urllib.request.urlopen(req, timeout=20) as resp:
                 data = _json.loads(resp.read().decode("utf-8", "replace"))
         except urllib.error.HTTPError as exc:
-            detail = exc.read()[:300].decode("utf-8", "replace")
-            return _bad("search", f"Сервер ответил {exc.code}: {esc(detail)}")
+            raw = exc.read()[:4000].decode("utf-8", "replace")
+            detail = raw
+            try:
+                obj = _json.loads(raw)
+            except Exception:  # noqa: BLE001
+                obj = None
+            if isinstance(obj, dict):
+                err = obj.get("error")
+                if isinstance(err, dict) and err.get("message"):
+                    detail = str(err["message"])
+                elif isinstance(err, str):
+                    detail = err
+            detail = " ".join(detail.split())[:300]
+            hint = ""
+            if exc.code in (404, 405, 501):
+                hint = " Похоже, сервер запущен без поддержки эмбеддингов (llama-server без --embeddings, Ollama без модели и т. п.)."
+            return _bad("search", f"Сервер ответил {exc.code}: {detail}{hint}")
         except Exception as exc:  # noqa: BLE001
-            return _bad("search", f"Не достучался: {esc(str(exc))}")
+            return _bad("search", f"Не достучался: {exc}")
         vec = None
         if isinstance(data, dict):
             items = data.get("data")
@@ -866,7 +882,7 @@ def register(app, cfg, dbc, layout, esc, flash, book_row, PAGE):
         res = mail.send(cfg.smtp, to, "Проверка почты booksvc",
                         body="Это тестовое письмо. Если вы его видите — отправка книг настроена.")
         if res.get("ok"):
-            return _saved("mail", f"Письмо ушло на {esc(to)}")
-        return _bad("mail", f"Ошибка: {esc(str(res.get('error') or 'неизвестно'))}")
+            return _saved("mail", f"Письмо ушло на {to}")
+        return _bad("mail", f"Ошибка: {res.get('error') or 'неизвестно'}")
 def layout_fallback(**kw):  # pragma: no cover - защита от опечаток
     return ""

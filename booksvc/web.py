@@ -116,7 +116,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent);
 .btn:active{transform:scale(.985)}
 .btn.ghost{background:var(--surface);color:var(--fg);border-color:var(--border)}
 .btn.ghost:hover{background:var(--surface-2);filter:none}
-.btn.sm{padding:8px 13px;font-size:13.5px;border-radius:10px}
+.btn.sm,.btn.small{padding:8px 13px;font-size:13.5px;border-radius:10px}
 
 /* grid */
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:22px 18px}
@@ -154,10 +154,23 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent);
   .tabs{gap:4px;padding:5px}
   .tabs .tab{padding:8px 12px;font-size:13.5px;flex:0 0 auto}
 }
-.grid{width:100%;border-collapse:collapse;font-size:14px}
-.grid th,.grid td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--border);vertical-align:top}
-.grid th{font-weight:600;color:var(--dim);font-size:13px;text-transform:uppercase;letter-spacing:.03em}
-.grid tr:last-child td{border-bottom:none}
+.tbl{width:100%;border-collapse:collapse;font-size:14px}
+.tbl th,.tbl td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--border);vertical-align:top}
+.tbl th{font-weight:600;color:var(--dim);font-size:13px;text-transform:uppercase;letter-spacing:.03em}
+.tbl tr:last-child td{border-bottom:none}
+.tablewrap{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+.tbl td form.inline{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.tbl td form.inline select,.tbl td form.inline input{width:auto;min-width:0;flex:1 1 150px}
+.tbl td form.inline button{flex:0 0 auto}
+@media(max-width:720px){
+  .tbl.stack thead{display:none}
+  .tbl.stack,.tbl.stack tbody,.tbl.stack tr,.tbl.stack td{display:block;width:auto}
+  .tbl.stack tr{border:1px solid var(--border);border-radius:12px;padding:6px 4px;margin:0 0 12px}
+  .tbl.stack td{border:0;padding:6px 10px}
+  .tbl.stack td::before{content:attr(data-label);display:block;font-size:11.5px;font-weight:600;
+    text-transform:uppercase;letter-spacing:.04em;color:var(--dim);margin-bottom:4px}
+  .tbl.stack td:empty{display:none}
+}
 
 /* book page */
 .book{display:grid;grid-template-columns:240px 1fr;gap:32px;align-items:start}
